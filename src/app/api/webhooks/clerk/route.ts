@@ -3,6 +3,7 @@ import { headers } from "next/headers";
 import { WebhookEvent } from "@clerk/nextjs/server";
 import { createUser } from "@/actions/userActions";
 import { NextResponse } from "next/server";
+import User from "@/model/user";
 
 export async function POST(req: Request) {
   try {
@@ -70,12 +71,14 @@ export async function POST(req: Request) {
         photo: image_url,
       };
 
-      const newUser = await createUser(user);
+      const newUser = new User(user);
+      const saveData = await newUser.save();
+
       return NextResponse.json(
         {
           message: "New user created successfully",
           success: true,
-          data: newUser,
+          data: saveData,
         },
         { status: 200 }
       );
