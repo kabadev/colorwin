@@ -20,6 +20,11 @@ export async function POST(req: Request) {
     const svixSignature = headerPayload.get("svix-signature");
 
     if (!svixId || !svixTimestamp || !svixSignature) {
+      console.error("Missing required Svix headers", {
+        svixId,
+        svixTimestamp,
+        svixSignature,
+      });
       return NextResponse.json(
         {
           success: false,
@@ -29,11 +34,11 @@ export async function POST(req: Request) {
       );
     }
 
-    // Get the body and ensure it is correctly formatted
     let payload;
     try {
       payload = await req.json();
     } catch (error) {
+      console.error("Invalid JSON payload", error);
       return NextResponse.json(
         {
           success: false,
@@ -44,9 +49,10 @@ export async function POST(req: Request) {
     }
 
     const body = JSON.stringify(payload);
+    console.log("Payload body:", body);
+
     const wh = new Webhook(WEBHOOK_SECRET);
 
-    // Verify the payload with the headers
     try {
       const evt = wh.verify(body, {
         "svix-id": svixId,
@@ -54,9 +60,46 @@ export async function POST(req: Request) {
         "svix-signature": svixSignature,
       }) as WebhookEvent;
 
-      // Process event
+      console.log("Verified event:", evt);
+
       if (evt.type === "user.created") {
-        // Handle user creation logic here...
+        const {
+          id,
+          email_addresses,
+          image_url,
+          first_name,
+          last_name,
+          username,
+        } = evt.data;
+        const user = {
+          clerkId: id,
+          email: email_addresses[0].email_address,
+          username: username || "",
+          firstName: first_name,
+          lastName: last_name,
+          photo: image_url,
+        };
+
+        const newUser = await createUser(user);
+
+        if (!newUser) {
+          return NextResponse.json({
+            success: false,
+            message: "User record could not be saved",
+          });
+        }
+
+        await clerkClient.users.updateUserMetadata(id, {
+          publicMetadata: {
+            userId: newUser._id,
+          },
+        });
+
+        return NextResponse.json({
+          success: true,
+          message: "New user created",
+          user: newUser,
+        });
       } else {
         return NextResponse.json({
           success: false,
@@ -64,6 +107,7 @@ export async function POST(req: Request) {
         });
       }
     } catch (error: any) {
+      console.error("Verification failed", error);
       return NextResponse.json(
         {
           success: false,
@@ -73,6 +117,7 @@ export async function POST(req: Request) {
       );
     }
   } catch (err: any) {
+    console.error("An unexpected error occurred", err);
     return NextResponse.json({ success: false, message: err.message });
   }
 }
