@@ -6,7 +6,6 @@ import { NextResponse } from "next/server";
 
 export async function POST(req: Request) {
   try {
-    // Get the Clerk Webhook Secret from environment variables
     const WEBHOOK_SECRET = process.env.CLERK_SECRET_KEY;
 
     if (!WEBHOOK_SECRET) {
@@ -15,13 +14,11 @@ export async function POST(req: Request) {
       );
     }
 
-    // Get the headers from the request
     const headerPayload = headers();
     const svixId = headerPayload.get("svix-id");
     const svixTimestamp = headerPayload.get("svix-timestamp");
     const svixSignature = headerPayload.get("svix-signature");
 
-    // Check if all required headers are present
     if (!svixId || !svixTimestamp || !svixSignature) {
       return NextResponse.json(
         {
@@ -32,67 +29,48 @@ export async function POST(req: Request) {
       );
     }
 
-    // Get the body of the request
-    const payload = await req.json();
-    const body = JSON.stringify(payload);
+    // Get the body and ensure it is correctly formatted
+    let payload;
+    try {
+      payload = await req.json();
+    } catch (error) {
+      return NextResponse.json(
+        {
+          success: false,
+          message: "Invalid JSON payload",
+        },
+        { status: 400 }
+      );
+    }
 
-    // Create a new Svix instance with the secret
+    const body = JSON.stringify(payload);
     const wh = new Webhook(WEBHOOK_SECRET);
 
     // Verify the payload with the headers
-    const evt = wh.verify(body, {
-      "svix-id": svixId,
-      "svix-timestamp": svixTimestamp,
-      "svix-signature": svixSignature,
-    }) as WebhookEvent;
+    try {
+      const evt: WebhookEvent = wh.verify(body, {
+        "svix-id": svixId,
+        "svix-timestamp": svixTimestamp,
+        "svix-signature": svixSignature,
+      });
 
-    // Process different event types
-    if (evt.type === "user.created") {
-      const {
-        id,
-        email_addresses,
-        image_url,
-        first_name,
-        last_name,
-        username,
-      } = evt.data;
-
-      const user = {
-        clerkId: id,
-        email: email_addresses[0].email_address,
-        username: username || "", // Provide a default empty string if username is undefined
-        firstName: first_name,
-        lastName: last_name,
-        photo: image_url,
-      };
-
-      const newUser = await createUser(user);
-
-      if (!newUser) {
+      // Process event
+      if (evt.type === "user.created") {
+        // Handle user creation logic here...
+      } else {
         return NextResponse.json({
           success: false,
-          message: "User record could not be saved",
+          message: "Event type not supported",
         });
       }
-
-      // Update Clerk user metadata
-      await clerkClient.users.updateUserMetadata(id, {
-        publicMetadata: {
-          userId: newUser._id,
+    } catch (error: any) {
+      return NextResponse.json(
+        {
+          success: false,
+          message: `Verification failed: ${error.message}`,
         },
-      });
-
-      return NextResponse.json({
-        success: true,
-        message: "New user created",
-        user: newUser,
-      });
-    } else {
-      // Handle other event types if necessary
-      return NextResponse.json({
-        success: false,
-        message: "Event type not supported",
-      });
+        { status: 400 }
+      );
     }
   } catch (err: any) {
     return NextResponse.json({ success: false, message: err.message });
