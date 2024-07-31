@@ -9,7 +9,6 @@ export async function POST(req: Request) {
   try {
     const payload = await req.json();
     const payloadString = JSON.stringify(payload);
-    const svixHeaders = req.headers;
     // const headerPayload = headers() as  WebhookRequiredHeaders;
 
     // Get the headers
@@ -31,8 +30,6 @@ export async function POST(req: Request) {
 
     // Verify the payload with the headers
 
-    // Get the ID and type
-    const { id } = evt.data;
     const eventType = evt.type;
 
     // CREATE User in mongodb
@@ -54,7 +51,7 @@ export async function POST(req: Request) {
         lastName: last_name,
         photo: image_url,
       };
-
+      console.log(user);
       const newUser = await createUser(user);
 
       if (newUser) {
@@ -63,9 +60,15 @@ export async function POST(req: Request) {
             userId: newUser._id,
           },
         });
+        return NextResponse.json({
+          message: "New user created",
+          user: newUser,
+        });
+      } else {
+        return NextResponse.json({
+          message: "Error ",
+        });
       }
-
-      return NextResponse.json({ message: "New user created", user: newUser });
     }
   } catch (err: any) {
     return NextResponse.json({ success: false, message: err.message });
