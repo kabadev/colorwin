@@ -6,9 +6,8 @@ import User from "@/model/user";
 export async function createUser(user: any) {
   try {
     await connect();
-    const newUser = new User(user);
-    const saveUser = await newUser.save();
-    return saveUser;
+    const newUser = await User.create(user);
+    return JSON.parse(JSON.stringify(newUser));
   } catch (error) {
     console.log(error);
   }
