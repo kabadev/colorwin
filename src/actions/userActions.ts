@@ -1,8 +1,7 @@
 "use server";
 
+import { connect } from "@/lib/db";
 import User from "@/model/user";
-
-
 
 export async function createUser(user: any) {
   try {
