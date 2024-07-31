@@ -48,11 +48,11 @@ export async function POST(req: Request) {
 
     // Verify the payload with the headers
     try {
-      const evt: WebhookEvent = wh.verify(body, {
+      const evt = wh.verify(body, {
         "svix-id": svixId,
         "svix-timestamp": svixTimestamp,
         "svix-signature": svixSignature,
-      });
+      }) as WebhookEvent;
 
       // Process event
       if (evt.type === "user.created") {
