@@ -71,10 +71,20 @@ export async function POST(req: Request) {
       };
 
       const newUser = await createUser(user);
-      return NextResponse.json(newUser, { status: 200 });
+      return NextResponse.json(
+        {
+          message: "New user created successfully",
+          success: true,
+          data: newUser,
+        },
+        { status: 200 }
+      );
     }
+
     return NextResponse.json("Error ", { status: 400 });
   } catch (error: any) {
-    return NextResponse.json({ success: false, message: error.message });
+    const errorMessage =
+      error instanceof Error ? error.message : "Unknown error";
+    return NextResponse.json({ success: false, message: errorMessage });
   }
 }
