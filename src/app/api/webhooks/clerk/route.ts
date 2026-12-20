@@ -1,6 +1,6 @@
 import { Webhook } from "svix";
 import { headers } from "next/headers";
-import { WebhookEvent } from "@clerk/nextjs/server";
+import { clerkClient, WebhookEvent } from "@clerk/nextjs/server";
 // import { createUser } from "@/actions/userActions";
 import { NextResponse } from "next/server";
 import User from "@/model/user";
@@ -19,7 +19,7 @@ export async function POST(req: Request) {
     }
 
     // Get the headers
-    const headerPayload = headers();
+    const headerPayload = await headers();
     const svix_id = headerPayload.get("svix-id");
     const svix_timestamp = headerPayload.get("svix-timestamp");
     const svix_signature = headerPayload.get("svix-signature");
@@ -31,9 +31,8 @@ export async function POST(req: Request) {
       });
     }
 
-    // Get the body
-    const payload = await req.json();
-    const body = JSON.stringify(payload);
+    // Get the raw body for accurate Svix signature verification
+    const body = await req.text();
 
     // Create a new Svix instance with your secret.
     const wh = new Webhook(WEBHOOK_SECRET);
@@ -46,7 +45,7 @@ export async function POST(req: Request) {
         "svix-id": svix_id,
         "svix-timestamp": svix_timestamp,
         "svix-signature": svix_signature,
-      }) as WebhookEvent;
+      }) as unknown as WebhookEvent;
     } catch (err) {
       console.error("Error verifying webhook:", err);
       return new Response("Error occured", {
@@ -75,6 +74,14 @@ export async function POST(req: Request) {
 
       const newUser = new User(user);
       const saveData = await newUser.save();
+
+      const client = await clerkClient();
+
+      await client.users.updateUserMetadata(id, {
+        publicMetadata: {
+          _id: saveData._id,
+        },
+      });
 
       return NextResponse.json(
         {

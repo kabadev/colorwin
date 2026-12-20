@@ -1,4 +1,6 @@
+import { Clock1 } from "lucide-react";
 import { IconType } from "react-icons";
+import { FaClock, FaMoneyBill, FaUser } from "react-icons/fa";
 import {
   MdDashboard,
   MdPerson,
@@ -9,6 +11,7 @@ import {
   MdNotifications,
   MdAnalytics,
   MdSettings,
+  MdHome,
 } from "react-icons/md";
 
 interface SidebarItem {
@@ -20,53 +23,23 @@ interface SidebarItem {
 const sidebarItems: SidebarItem[] = [
   {
     name: "Home",
-    path: "/admin_shecures",
-    icon: MdDashboard,
+    path: "/",
+    icon: MdHome,
   },
   {
-    name: "Shop",
-    path: "/admin_shecures/users",
-    icon: MdPerson,
+    name: "Recharge / Deposit",
+    path: "/recharge",
+    icon: FaMoneyBill,
   },
   {
-    name: "Products",
-    path: "/admin_shecures/products",
-    icon: MdShoppingCart,
+    name: "Withdraw Funds",
+    path: "/withdraw",
+    icon: FaMoneyBill,
   },
   {
-    name: "Win",
-    path: "/admin_shecures/orders",
-    icon: MdDescription,
-  },
-  {
-    name: "Articles",
-    path: "/admin_shecures/articles",
-    icon: MdDescription,
-  },
-  {
-    name: "Forum",
-    path: "/admin_shecures/forum",
-    icon: MdForum,
-  },
-  {
-    name: "Advertisements",
-    path: "/admin_shecures/advertisements",
-    icon: MdAdsClick,
-  },
-  {
-    name: "Notifications",
-    path: "/admin_shecures/notifications",
-    icon: MdNotifications,
-  },
-  {
-    name: "Analytics",
-    path: "/admin_shecures/analytics",
-    icon: MdAnalytics,
-  },
-  {
-    name: "Settings",
-    path: "/admin_shecures/settings",
-    icon: MdSettings,
+    name: "Transaction History",
+    path: "/transactions",
+    icon: FaClock,
   },
 ];
 

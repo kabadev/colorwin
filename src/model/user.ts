@@ -1,36 +1,5 @@
 import mongoose from "mongoose";
 
-const userSchema = new mongoose.Schema({
-  name: {
-    type: String,
-    required: true,
-  },
-  address: {
-    type: String,
-  },
-  email: {
-    type: String,
-    required: true,
-  },
-  contact: {
-    type: String,
-    required: true,
-  },
-  password: {
-    type: String,
-    required: true,
-  },
-
-  photo: {
-    fileName: {
-      type: String,
-    },
-    key: {
-      type: String,
-    },
-  },
-});
-
 import { Schema, model, models } from "mongoose";
 
 const UserSchema = new Schema({
@@ -59,7 +28,10 @@ const UserSchema = new Schema({
   },
   balance: {
     type: Number,
-    default: 200,
+    default: 50,
+  },
+  lastpaymentId: {
+    type: String,
   },
 });
 
