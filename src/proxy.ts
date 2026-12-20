@@ -6,7 +6,6 @@ const isPublicRoute = createRouteMatcher([
   "/forgot-password",
   "/forget-password",
   "/api/webhooks/clerk",
-  "/api/webhooks/monime(.*)",
 ]);
 
 export default clerkMiddleware(async (auth, request) => {
