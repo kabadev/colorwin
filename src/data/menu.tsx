@@ -1,21 +1,10 @@
-import { Clock1 } from "lucide-react";
 import { IconType } from "react-icons";
-import { FaClock, FaMoneyBill, FaUser } from "react-icons/fa";
-import {
-  MdDashboard,
-  MdPerson,
-  MdShoppingCart,
-  MdDescription,
-  MdForum,
-  MdAdsClick,
-  MdNotifications,
-  MdAnalytics,
-  MdSettings,
-  MdHome,
-} from "react-icons/md";
+import { FaClock, FaMoneyBill } from "react-icons/fa";
+import { MdHome } from "react-icons/md";
 
 interface SidebarItem {
   name: string;
+  shortName: string;
   path: string;
   icon: IconType;
 }
@@ -23,21 +12,25 @@ interface SidebarItem {
 const sidebarItems: SidebarItem[] = [
   {
     name: "Home",
+    shortName: "Home",
     path: "/",
     icon: MdHome,
   },
   {
     name: "Recharge / Deposit",
+    shortName: "Recharge",
     path: "/recharge",
     icon: FaMoneyBill,
   },
   {
     name: "Withdraw Funds",
+    shortName: "Withdraw",
     path: "/withdraw",
     icon: FaMoneyBill,
   },
   {
     name: "Transaction History",
+    shortName: "History",
     path: "/transactions",
     icon: FaClock,
   },

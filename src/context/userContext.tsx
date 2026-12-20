@@ -6,6 +6,7 @@ import React, {
   useContext,
   useState,
   useEffect,
+  useCallback,
   ReactNode,
 } from "react";
 
@@ -22,7 +23,7 @@ interface User {
 interface UserContextType {
   currentUserDetail: User | null;
   isLoading: boolean;
-  fetchUserDetails: () => Promise<void>;
+  fetchUserDetails: (silent?: boolean) => Promise<void>;
 }
 
 const UserContext = createContext<UserContextType | undefined>(undefined);
@@ -41,21 +42,27 @@ export const UserProvider: React.FC<{ children: ReactNode }> = ({
   const [currentUserDetail, setCurrentUserDetail] = useState<User | null>(null);
   const [isLoading, setIsLoading] = useState<boolean>(true);
 
-  const fetchUserDetails = async () => {
-    setIsLoading(true);
+  const fetchUserDetails = useCallback(async (silent: boolean = false) => {
+    if (!silent) {
+      setIsLoading(true);
+    }
     try {
-      const currentUserDetail: any = await getUserDetail();
-      setCurrentUserDetail(currentUserDetail);
+      const userDetail: any = await getUserDetail();
+      if (userDetail) {
+        setCurrentUserDetail(userDetail);
+      }
     } catch (error) {
       console.error("Error fetching user details:", error);
     } finally {
-      setIsLoading(false);
+      if (!silent) {
+        setIsLoading(false);
+      }
     }
-  };
+  }, []);
 
   useEffect(() => {
     fetchUserDetails();
-  }, []);
+  }, [fetchUserDetails]);
 
   return (
     <UserContext.Provider

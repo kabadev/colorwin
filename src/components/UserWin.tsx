@@ -30,37 +30,42 @@ interface Bet {
 }
 
 const UserWin = () => {
-  const { countdown } = useGameContext();
+  const { roundVersion } = useGameContext();
   const [bets, setBets] = useState<Bet[]>([]);
   const [currentPage, setCurrentPage] = useState(1);
   const [totalPages, setTotalPages] = useState(1);
   const [totalBets, setTotalBets] = useState(0);
   const [isLoading, setIsLoading] = useState(true);
 
-  const fetchBets = async () => {
-    setIsLoading(true);
+  const fetchBets = async (silent: boolean = false) => {
+    if (!silent) {
+      setIsLoading(true);
+    }
     try {
-      const response = await getBetHistory(currentPage);
-      const data = await response;
-      setBets(data.bets);
-      setTotalPages(data.totalPages);
-      setTotalBets(data.totalBets);
+      const data = await getBetHistory(currentPage);
+      if (data) {
+        setBets(data.bets || []);
+        setTotalPages(data.totalPages || 1);
+        setTotalBets(data.totalBets || 0);
+      }
     } catch (error) {
       console.error("Failed to fetch bets:", error);
     } finally {
-      setIsLoading(false);
+      if (!silent) {
+        setIsLoading(false);
+      }
     }
   };
 
   useEffect(() => {
-    fetchBets();
+    fetchBets(false);
   }, [currentPage]);
 
   useEffect(() => {
-    if (countdown < 1) {
-      fetchBets();
+    if (roundVersion > 0) {
+      fetchBets(true);
     }
-  }, [countdown]);
+  }, [roundVersion]);
 
   const formatDate = (dateString: string) => {
     const date = new Date(dateString);
