@@ -1,57 +1,55 @@
 import { Webhook } from "svix";
 import { headers } from "next/headers";
 import { clerkClient, WebhookEvent } from "@clerk/nextjs/server";
-// import { createUser } from "@/actions/userActions";
 import { NextResponse } from "next/server";
 import User from "@/model/user";
 import { connect } from "@/lib/db";
 
 export async function POST(req: Request) {
   try {
-    await connect();
-    // You can find this in the Clerk Dashboard -> Webhooks -> choose the endpoint
-    const WEBHOOK_SECRET = process.env.WEBHOOK_SECRET;
+    const WEBHOOK_SECRET =
+      process.env.CLERK_WEBHOOK_SIGNING_SECRET || process.env.WEBHOOK_SECRET;
 
     if (!WEBHOOK_SECRET) {
-      throw new Error(
-        "Please add WEBHOOK_SECRET from Clerk Dashboard to .env or .env.local"
+      console.error("Missing CLERK_WEBHOOK_SIGNING_SECRET / WEBHOOK_SECRET");
+      return NextResponse.json(
+        { success: false, message: "Webhook secret not configured" },
+        { status: 500 }
       );
     }
 
-    // Get the headers
     const headerPayload = await headers();
     const svix_id = headerPayload.get("svix-id");
     const svix_timestamp = headerPayload.get("svix-timestamp");
     const svix_signature = headerPayload.get("svix-signature");
 
-    // If there are no headers, error out
     if (!svix_id || !svix_timestamp || !svix_signature) {
-      return new Response("Error occured -- no svix headers", {
-        status: 400,
-      });
+      return NextResponse.json(
+        { success: false, message: "Missing Svix signature headers" },
+        { status: 400 }
+      );
     }
 
-    // Get the raw body for accurate Svix signature verification
     const body = await req.text();
-
-    // Create a new Svix instance with your secret.
     const wh = new Webhook(WEBHOOK_SECRET);
 
-    let evt: WebhookEvent;
-
-    // Verify the payload with the headers
     try {
-      evt = wh.verify(body, {
+      // In svix v2, verify() throws on invalid signature and returns void/undefined
+      wh.verify(body, {
         "svix-id": svix_id,
         "svix-timestamp": svix_timestamp,
         "svix-signature": svix_signature,
-      }) as unknown as WebhookEvent;
-    } catch (err) {
-      console.error("Error verifying webhook:", err);
-      return new Response("Error occured", {
-        status: 400,
       });
+    } catch (err) {
+      console.error("Error verifying Clerk webhook:", err);
+      return NextResponse.json(
+        { success: false, message: "Invalid webhook signature" },
+        { status: 400 }
+      );
     }
+
+    const evt = JSON.parse(body) as WebhookEvent;
+    await connect();
 
     if (evt.type === "user.created") {
       const {
@@ -63,40 +61,79 @@ export async function POST(req: Request) {
         username,
       } = evt.data;
 
-      const user = {
-        clerkId: id,
-        email: email_addresses[0].email_address,
-        username: username!,
-        firstName: first_name,
-        lastName: last_name,
-        photo: image_url,
-      };
-
-      const newUser = new User(user);
-      const saveData = await newUser.save();
+      const email = email_addresses?.[0]?.email_address || "";
+      const savedUser = await User.findOneAndUpdate(
+        { clerkId: id },
+        {
+          $setOnInsert: {
+            clerkId: id,
+            email,
+            username: username || email.split("@")[0] || id,
+            firstName: first_name || "",
+            lastName: last_name || "",
+            photo: image_url || "",
+          },
+        },
+        { upsert: true, new: true }
+      );
 
       const client = await clerkClient();
-
       await client.users.updateUserMetadata(id, {
         publicMetadata: {
-          _id: saveData._id,
+          _id: savedUser._id.toString(),
         },
       });
 
       return NextResponse.json(
         {
-          message: "New user created successfully",
+          message: "User synced successfully",
           success: true,
-          data: saveData,
+          data: savedUser,
         },
         { status: 200 }
       );
     }
 
-    return NextResponse.json("Error ", { status: 400 });
+    if (evt.type === "user.updated") {
+      const {
+        id,
+        email_addresses,
+        image_url,
+        first_name,
+        last_name,
+        username,
+      } = evt.data;
+
+      const email = email_addresses?.[0]?.email_address;
+      await User.updateOne(
+        { clerkId: id },
+        {
+          $set: {
+            ...(email ? { email } : {}),
+            ...(username ? { username } : {}),
+            firstName: first_name || "",
+            lastName: last_name || "",
+            ...(image_url ? { photo: image_url } : {}),
+          },
+        }
+      );
+
+      return NextResponse.json({ success: true, message: "User updated" });
+    }
+
+    if (evt.type === "user.deleted" && evt.data.id) {
+      await User.deleteOne({ clerkId: evt.data.id });
+      return NextResponse.json({ success: true, message: "User deleted" });
+    }
+
+    return NextResponse.json({ success: true, received: evt.type });
   } catch (error: any) {
+    console.error("Clerk webhook error:", error);
     const errorMessage =
       error instanceof Error ? error.message : "Unknown error";
-    return NextResponse.json({ success: false, message: errorMessage });
+    return NextResponse.json(
+      { success: false, message: errorMessage },
+      { status: 500 }
+    );
   }
 }
