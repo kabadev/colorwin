@@ -1,17 +1,18 @@
 "use client";
 
-import React, { useCallback } from "react";
-import { CheckCircle } from "lucide-react";
-import Particles from "react-particles";
-import type { Engine } from "tsparticles-engine";
-import { loadSlim } from "tsparticles-slim";
-
-// import { useWindowSize } from 'react-use'
+import React, { useEffect } from "react";
+import { useUserContext } from "@/context/userContext";
 import Confetti from "react-confetti";
 import { Button } from "@/components/ui/button";
 import Link from "next/link";
 
 export default function SuccessPayment({ amount }: any) {
+  const { fetchUserDetails } = useUserContext();
+
+  useEffect(() => {
+    fetchUserDetails(true);
+  }, [fetchUserDetails]);
+
   return (
     <div className="relative min-h-screen flex items-start justify-center  overflow-hidden">
       <Confetti className="w-full h-full" />
