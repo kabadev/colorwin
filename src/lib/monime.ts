@@ -64,6 +64,20 @@ export interface MonimePayout {
   updateTime?: string;
 }
 
+export interface MonimeProviderKyc {
+  account: {
+    id: string;
+    name?: string;
+    holderName?: string;
+    metadata?: Record<string, unknown>;
+  };
+  provider: {
+    id: string;
+    type?: string;
+    name?: string;
+  };
+}
+
 export interface MonimeApiResponse<T> {
   success: boolean;
   messages?: string[];
@@ -201,6 +215,20 @@ export async function fetchMonimePayout(id: string): Promise<MonimePayout> {
   );
   if (!data.result) {
     throw new Error("Payout not found");
+  }
+  return data.result;
+}
+
+export async function fetchMonimeProviderKyc(
+  providerId: MomoProvider,
+  accountId: string
+): Promise<MonimeProviderKyc> {
+  const data = await monimeFetch<MonimeProviderKyc>(
+    `/provider-kyc/${encodeURIComponent(providerId)}?accountId=${encodeURIComponent(accountId)}`,
+    { method: "GET", keyType: "payout" }
+  );
+  if (!data.result) {
+    throw new Error("Account not found for this provider");
   }
   return data.result;
 }

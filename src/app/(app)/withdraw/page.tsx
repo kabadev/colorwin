@@ -2,7 +2,7 @@
 import CurrencyFormater from "@/components/cwinui/CurrencyFormater";
 import { Button } from "@/components/ui/button";
 import { useUserContext } from "@/context/userContext";
-import { ArrowLeft } from "lucide-react";
+import { ArrowLeft, CheckCircle2, Loader2, AlertCircle } from "lucide-react";
 import Image from "next/image";
 import Link from "next/link";
 import { useRouter } from "next/navigation";
@@ -18,6 +18,15 @@ import {
 } from "@/components/ui/select";
 import { Input } from "@/components/ui/input";
 
+interface KycResult {
+  accountId: string;
+  holderName: string;
+  accountName: string;
+  providerId: string;
+  providerName: string;
+  providerType: string;
+}
+
 const Withdraw = () => {
   const router = useRouter();
   const { toast } = useToast();
@@ -28,6 +37,55 @@ const Withdraw = () => {
   const [error, setError] = useState("");
   const [mobileEerror, setMobileError] = useState("");
   const [loading, setLoading] = useState(false);
+  const [kycLoading, setKycLoading] = useState(false);
+  const [kycData, setKycData] = useState<KycResult | null>(null);
+  const [kycError, setKycError] = useState<string | null>(null);
+
+  // Auto-verify mobile money account via Monime Provider KYC once 8 digits are entered
+  useEffect(() => {
+    const cleanMobile = mobile.replace(/-/g, "");
+    if (!/^\d{8}$/.test(cleanMobile) || !provider) {
+      setKycData(null);
+      setKycError(null);
+      setKycLoading(false);
+      return;
+    }
+
+    const controller = new AbortController();
+    const timer = setTimeout(async () => {
+      setKycLoading(true);
+      setKycError(null);
+      setKycData(null);
+      try {
+        const res = await fetch(
+          `/api/payments/provider-kyc?provider=${encodeURIComponent(provider)}&mobile=${encodeURIComponent(cleanMobile)}`,
+          { signal: controller.signal }
+        );
+        const data = await res.json();
+        if (res.ok && data.success && data.kyc) {
+          setKycData(data.kyc);
+        } else {
+          setKycError(
+            data.message ||
+              "Account not found. Please check the number and selected provider."
+          );
+        }
+      } catch (err: any) {
+        if (err?.name !== "AbortError") {
+          setKycError("Could not verify account right now. Please try again.");
+        }
+      } finally {
+        if (!controller.signal.aborted) {
+          setKycLoading(false);
+        }
+      }
+    }, 400);
+
+    return () => {
+      clearTimeout(timer);
+      controller.abort();
+    };
+  }, [mobile, provider]);
 
   useEffect(() => {
     if (typeof amount === "number" && amount < 10) {
@@ -93,6 +151,11 @@ const Withdraw = () => {
 
     if (!provider) {
       setMobileError("Please select a provider.");
+      hasError = true;
+    }
+
+    if (!kycData) {
+      setKycError("Please verify your mobile money number before withdrawing.");
       hasError = true;
     }
 
@@ -245,12 +308,40 @@ const Withdraw = () => {
               {mobileEerror && (
                 <span className="text-red-500 text-sm mt-1 block">{mobileEerror}</span>
               )}
+
+              {kycLoading && (
+                <div className="mt-3 flex items-center gap-2 rounded-md border bg-muted/40 p-3 text-sm text-muted-foreground">
+                  <Loader2 className="h-4 w-4 animate-spin text-primary" />
+                  <span>Verifying mobile money account...</span>
+                </div>
+              )}
+
+              {!kycLoading && kycData && (
+                <div className="mt-3 flex items-start gap-3 rounded-md border border-green-200 bg-green-50 p-3 text-sm text-green-900">
+                  <CheckCircle2 className="h-5 w-5 text-green-600 shrink-0 mt-0.5" />
+                  <div className="space-y-0.5">
+                    <p className="font-semibold">
+                      Verified Account{kycData.holderName ? `: ${kycData.holderName}` : ""}
+                    </p>
+                    <p className="text-xs text-green-700">
+                      {kycData.providerName} • {kycData.accountId}
+                    </p>
+                  </div>
+                </div>
+              )}
+
+              {!kycLoading && kycError && (
+                <div className="mt-3 flex items-start gap-2 rounded-md border border-red-200 bg-red-50 p-3 text-sm text-red-700">
+                  <AlertCircle className="h-5 w-5 text-red-500 shrink-0 mt-0.5" />
+                  <span>{kycError}</span>
+                </div>
+              )}
             </div>
 
             <div className="mt-6 flex items-center justify-end max-md:justify-center">
               <Button
                 className="max-md:w-full p-6 text-lg font-bold"
-                disabled={!!error || loading}
+                disabled={!!error || !!mobileEerror || loading || kycLoading || !kycData}
                 onClick={handleWithdraw}
               >
                 {loading ? "Processing..." : "Withdraw Now"}
