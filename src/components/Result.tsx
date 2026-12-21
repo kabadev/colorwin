@@ -21,7 +21,7 @@ const Result = () => {
 
   //   violet red,violet
   return (
-    <div className="absolute bg-white/85 backdrop-blur-md border border-white/70 shadow-lg -mt-16 md:w-60 w-40 rounded-xl min-h-20 right-4">
+    <div className="absolute bg-white/85 backdrop-blur-md -mt-16 md:w-60 w-40 rounded-xl min-h-20 right-4">
       {isLoading ? (
         <div className="p-4">
           <Skeleton className="h-4 w-[100px] mt-1" />

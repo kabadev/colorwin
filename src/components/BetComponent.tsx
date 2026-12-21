@@ -46,50 +46,50 @@ const BetComponent: React.FC = () => {
   };
 
   return (
-    <div className="w-full md:w-[30%]">
+    <div className="w-full">
       {isEndGame ? (
-        <section aria-labelledby="game-time-end">
+        <section aria-labelledby="game-time-end" className="space-y-4">
           <h2 id="game-time-end" className="text-md font-bold">
             Game Time End
           </h2>
-          <div className="flex items-center justify-between mt-2">
+          <div className="grid grid-cols-3 gap-3">
             {COLORS.map((color) => (
-              <Button key={color} variant="secondary" disabled>
+              <Button key={color} variant="secondary" disabled className="w-full h-11">
                 Join {color}
               </Button>
             ))}
           </div>
-          <div className="grid grid-cols-5 gap-2 items-center justify-between mt-4">
+          <div className="grid grid-cols-5 gap-3">
             {NUMBERS.map((number) => (
-              <Button key={number} variant="secondary" disabled>
+              <Button key={number} variant="secondary" disabled className="w-full h-11">
                 {number}
               </Button>
             ))}
           </div>
         </section>
       ) : (
-        <section aria-labelledby="join-now">
-          <h2 id="join-now" className="text-md font-bold mt-4">
+        <section aria-labelledby="join-now" className="space-y-4">
+          <h2 id="join-now" className="text-md font-bold">
             Join Now
           </h2>
-          <div className="flex items-center justify-between mt-2">
+          <div className="grid grid-cols-3 gap-3">
             {COLORS.map((color) => (
               <Button
                 key={color}
                 color={color}
                 onClick={() => handleSelection(true, color)}
-                className={colorClasses[color]}
+                className={`${colorClasses[color]} w-full h-11`}
               >
                 Join {color}
               </Button>
             ))}
           </div>
-          <div className="grid grid-cols-5 gap-2 items-center justify-between mt-4">
+          <div className="grid grid-cols-5 gap-3">
             {NUMBERS.map((number) => (
               <Button
                 key={number}
                 onClick={() => handleSelection(false, number)}
-                className={numberClasses[number]}
+                className={`${numberClasses[number]} w-full h-11`}
               >
                 {number}
               </Button>
