@@ -5,6 +5,7 @@ import Bet from "@/model/bet";
 import Game from "@/model/game";
 import Reserve from "@/model/Reserve";
 import User from "@/model/user";
+import { getPlatformSettings } from "@/model/settings";
 import { currentUser } from "@clerk/nextjs/server";
 
 const ALLOWED_COLORS = new Set(["red", "green", "violet"]);
@@ -147,8 +148,9 @@ export async function addContract(contractData: {
       };
     }
 
+    const { betFeePercent } = await getPlatformSettings();
     const initAmount = Math.round(numericAmount * 100) / 100;
-    const fee = Math.round(initAmount * 0.1 * 100) / 100;
+    const fee = Math.round(initAmount * (betFeePercent / 100) * 100) / 100;
     const netAmount = Math.round((initAmount - fee) * 100) / 100;
 
     const multiplier = isColor

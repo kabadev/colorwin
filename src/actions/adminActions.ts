@@ -9,6 +9,7 @@ import Game from "@/model/game";
 import Bet from "@/model/bet";
 import Transaction from "@/model/transaction";
 import Reserve from "@/model/Reserve";
+import PlatformSettings, { getPlatformSettings } from "@/model/settings";
 
 function escapeRegex(str: string): string {
   return str.replace(/[.*+?^${}()|[\]\\]/g, "\\$&");
@@ -35,6 +36,8 @@ export async function getAdminOverview() {
     reserveDoc,
     txStats,
     betStakeAgg,
+    usersBalanceAgg,
+    settings,
   ] = await Promise.all([
     User.countDocuments(),
     User.countDocuments({ isBanned: true }),
@@ -50,6 +53,7 @@ export async function getAdminOverview() {
         $group: {
           _id: "$type",
           total: { $sum: "$amount" },
+          totalFees: { $sum: { $ifNull: ["$fee", 0] } },
           count: { $sum: 1 },
         },
       },
@@ -63,24 +67,39 @@ export async function getAdminOverview() {
         },
       },
     ]),
+    User.aggregate([
+      {
+        $group: {
+          _id: null,
+          totalBalance: { $sum: { $ifNull: ["$balance", 0] } },
+        },
+      },
+    ]),
+    getPlatformSettings(),
   ]);
 
   const rechargeStat = txStats.find((t: any) => t._id === "recharge") || {
     total: 0,
+    totalFees: 0,
     count: 0,
   };
   const withdrawStat = txStats.find((t: any) => t._id === "withdraw") || {
     total: 0,
+    totalFees: 0,
     count: 0,
   };
 
   const totalRecharged = Math.round((rechargeStat.total || 0) * 100) / 100;
   const totalWithdrawn = Math.round((withdrawStat.total || 0) * 100) / 100;
+  const totalPayoutFees = Math.round((withdrawStat.totalFees || 0) * 100) / 100;
   const netFlow = Math.round((totalRecharged - totalWithdrawn) * 100) / 100;
   const totalStaked =
     Math.round(((betStakeAgg?.[0]?.totalStaked || 0) as number) * 100) / 100;
   const totalFees =
     Math.round(((betStakeAgg?.[0]?.totalFees || 0) as number) * 100) / 100;
+  const totalUsersBalance =
+    Math.round(((usersBalanceAgg?.[0]?.totalBalance || 0) as number) * 100) /
+    100;
 
   return {
     totalUsers,
@@ -91,13 +110,59 @@ export async function getAdminOverview() {
     totalWins,
     totalLosses,
     reserveBalance: Math.round(((reserveDoc?.balance || 0) as number) * 100) / 100,
+    totalUsersBalance,
     totalRecharged,
     rechargeCount: rechargeStat.count || 0,
     totalWithdrawn,
+    totalPayoutFees,
     withdrawCount: withdrawStat.count || 0,
     netFlow,
     totalStaked,
     totalFees,
+    betFeePercent: settings.betFeePercent,
+    payoutFeePercent: settings.payoutFeePercent,
+  };
+}
+
+export async function adminUpdatePlatformSettings(input: {
+  betFeePercent: number;
+  payoutFeePercent: number;
+}) {
+  await requireAdmin();
+  await mongooseConnect();
+
+  const betFee = Math.round(Number(input.betFeePercent) * 100) / 100;
+  const payoutFee = Math.round(Number(input.payoutFeePercent) * 100) / 100;
+
+  if (!Number.isFinite(betFee) || betFee < 0 || betFee > 50) {
+    return {
+      success: false,
+      message: "Bet fee must be between 0% and 50%",
+    };
+  }
+  if (!Number.isFinite(payoutFee) || payoutFee < 0 || payoutFee > 50) {
+    return {
+      success: false,
+      message: "Payout fee must be between 0% and 50%",
+    };
+  }
+
+  const updated: any = await PlatformSettings.findOneAndUpdate(
+    { key: "platform" },
+    {
+      $set: {
+        betFeePercent: betFee,
+        payoutFeePercent: payoutFee,
+      },
+    },
+    { upsert: true, returnDocument: "after" }
+  ).lean();
+
+  return {
+    success: true,
+    betFeePercent: updated.betFeePercent,
+    payoutFeePercent: updated.payoutFeePercent,
+    message: `Fees updated: Bet ${updated.betFeePercent}%, Payout ${updated.payoutFeePercent}%`,
   };
 }
 

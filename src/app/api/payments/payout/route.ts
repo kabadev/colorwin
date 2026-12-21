@@ -5,6 +5,7 @@ import { connect } from "@/lib/db";
 import { ensureDbUser } from "@/lib/ensureUser";
 import User from "@/model/user";
 import Transaction from "@/model/transaction";
+import { getPlatformSettings } from "@/model/settings";
 import {
   ALLOWED_MOMO_PROVIDERS,
   MAX_WITHDRAW_AMOUNT,
@@ -70,15 +71,33 @@ export async function POST(request: Request) {
     await connect();
     await ensureDbUser(clerkUser);
 
+    // Load configurable payout processing fee (default 2%)
+    const { payoutFeePercent } = await getPlatformSettings();
+    const grossAmount = amountCheck.amount;
+    const processingFee =
+      Math.round(grossAmount * (payoutFeePercent / 100) * 100) / 100;
+    const netPayoutAmount =
+      Math.round((grossAmount - processingFee) * 100) / 100;
+
+    if (netPayoutAmount < 1) {
+      return NextResponse.json(
+        {
+          success: false,
+          message: "Withdrawal amount after processing fee must be at least 1 SLE",
+        },
+        { status: 400 },
+      );
+    }
+
     // Atomically verify account is not banned, has sufficient balance, and deduct BEFORE calling Monime
     // Prevents concurrent double-withdrawal race conditions
     const updatedUser = await User.findOneAndUpdate(
       {
         clerkId: clerkUser.id,
         isBanned: { $ne: true },
-        balance: { $gte: amountCheck.amount },
+        balance: { $gte: grossAmount },
       },
-      { $inc: { balance: -amountCheck.amount } },
+      { $inc: { balance: -grossAmount } },
       { returnDocument: "after" },
     );
 
@@ -128,7 +147,9 @@ export async function POST(request: Request) {
     const tx = await Transaction.create({
       userId: updatedUser._id,
       type: "withdraw",
-      amount: amountCheck.amount,
+      amount: grossAmount,
+      fee: processingFee,
+      netAmount: netPayoutAmount,
       mobile: cleanMobile,
       provider,
       status: "pending",
@@ -139,11 +160,11 @@ export async function POST(request: Request) {
     const e164Mobile = toE164SierraLeone(cleanMobile);
     const idempotencyKey = crypto.randomUUID();
 
-    // Monime caph.2025-08-23 Payout creation payload
+    // Monime caph.2025-08-23 Payout creation payload (sends netAmount after processing fee)
     const monimePayload: Record<string, unknown> = {
       amount: {
         currency: "SLE",
-        value: Math.round(amountCheck.amount * 100),
+        value: Math.round(netPayoutAmount * 100),
       },
       destination: {
         type: "momo",
@@ -151,7 +172,10 @@ export async function POST(request: Request) {
         phoneNumber: e164Mobile,
       },
       metadata: {
-        amount: amountCheck.amount.toString(),
+        amount: grossAmount.toString(),
+        fee: processingFee.toString(),
+        feePercent: payoutFeePercent.toString(),
+        netAmount: netPayoutAmount.toString(),
         name: fullName,
         userId: clerkUser.id,
         mobile: cleanMobile,

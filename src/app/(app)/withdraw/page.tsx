@@ -8,6 +8,8 @@ import Link from "next/link";
 import { useRouter } from "next/navigation";
 import React, { useEffect, useState } from "react";
 import { useToast } from "@/components/ui/use-toast";
+import { getPublicFeeSettings } from "@/actions/userActions";
+import { formatAmount } from "@/lib/utils";
 
 import {
   Select,
@@ -40,6 +42,19 @@ const Withdraw = () => {
   const [kycLoading, setKycLoading] = useState(false);
   const [kycData, setKycData] = useState<KycResult | null>(null);
   const [kycError, setKycError] = useState<string | null>(null);
+  const [payoutFeePercent, setPayoutFeePercent] = useState<number>(2);
+
+  useEffect(() => {
+    getPublicFeeSettings().then((s) => {
+      if (typeof s?.payoutFeePercent === "number") {
+        setPayoutFeePercent(s.payoutFeePercent);
+      }
+    });
+  }, []);
+
+  const numericAmount = typeof amount === "number" && Number.isFinite(amount) ? amount : 0;
+  const calculatedFee = Math.round(numericAmount * (payoutFeePercent / 100) * 100) / 100;
+  const netReceiveAmount = Math.max(0, Math.round((numericAmount - calculatedFee) * 100) / 100);
 
   // Auto-verify mobile money account via Monime Provider KYC once 8 digits are entered
   useEffect(() => {
@@ -329,6 +344,29 @@ const Withdraw = () => {
                 </div>
               )}
             </div>
+
+            {numericAmount > 0 && (
+              <div className="rounded-xl bg-gray-100 p-4 space-y-2 text-sm">
+                <div className="flex items-center justify-between text-gray-600">
+                  <span>Withdrawal Amount</span>
+                  <span className="font-semibold text-gray-900">
+                    {formatAmount(numericAmount)}
+                  </span>
+                </div>
+                <div className="flex items-center justify-between text-gray-600">
+                  <span>Processing Fee ({payoutFeePercent}%)</span>
+                  <span className="font-semibold text-red-600">
+                    - {formatAmount(calculatedFee)}
+                  </span>
+                </div>
+                <div className="flex items-center justify-between border-t border-gray-200 pt-2">
+                  <span className="font-bold text-gray-900">You Will Receive</span>
+                  <span className="text-lg font-extrabold text-primary">
+                    {formatAmount(netReceiveAmount)}
+                  </span>
+                </div>
+              </div>
+            )}
 
             <div className="mt-6 flex items-center justify-end max-md:justify-center">
               <Button

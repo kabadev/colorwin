@@ -149,6 +149,27 @@ export default async function TransactionDetailPage({
                 <span className="font-semibold text-gray-900">SLE</span>
               </div>
 
+              {typeof transaction.fee === "number" && transaction.fee > 0 && (
+                <>
+                  <div className="flex items-center justify-between gap-4 border-b border-gray-200 pb-2.5">
+                    <span className="text-gray-500">Processing Fee</span>
+                    <span className="font-semibold text-red-600">
+                      - {formatAmount(transaction.fee)}
+                    </span>
+                  </div>
+                  <div className="flex items-center justify-between gap-4 border-b border-gray-200 pb-2.5">
+                    <span className="text-gray-500">Net Amount Sent</span>
+                    <span className="font-bold text-gray-900">
+                      {formatAmount(
+                        typeof transaction.netAmount === "number"
+                          ? transaction.netAmount
+                          : Math.max(0, transaction.amount - transaction.fee)
+                      )}
+                    </span>
+                  </div>
+                </>
+              )}
+
               {transaction.provider && (
                 <div className="flex items-center justify-between gap-4 border-b border-gray-200 pb-2.5">
                   <span className="text-gray-500">Provider</span>

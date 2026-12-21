@@ -7,6 +7,7 @@ import { ensureDbUser } from "@/lib/ensureUser";
 import Bet from "@/model/bet";
 import User from "@/model/user";
 import Transaction from "@/model/transaction";
+import { getPlatformSettings } from "@/model/settings";
 import { currentUser } from "@clerk/nextjs/server";
 
 export async function createUser(user: any) {
@@ -211,6 +212,15 @@ export async function getTransactionHistory(
       totalPages: 1,
       totalTransactions: 0,
     };
+  }
+}
+
+export async function getPublicFeeSettings() {
+  try {
+    return await getPlatformSettings();
+  } catch (error) {
+    console.error("Error fetching fee settings:", error);
+    return { betFeePercent: 10, payoutFeePercent: 2 };
   }
 }
 

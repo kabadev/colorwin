@@ -62,6 +62,7 @@ import {
   adminPromoteByEmail,
   adminToggleUserAdmin,
   adminToggleUserBan,
+  adminUpdatePlatformSettings,
   adminUpdateUserBalance,
   getAdminBets,
   getAdminFraudAnalysis,
@@ -175,6 +176,11 @@ export default function AdminShell({ adminEmail }: { adminEmail: string }) {
   const [promoteEmail, setPromoteEmail] = useState("");
   const [promoteSaving, setPromoteSaving] = useState(false);
 
+  // Fee settings state
+  const [betFeeInput, setBetFeeInput] = useState("10");
+  const [payoutFeeInput, setPayoutFeeInput] = useState("2");
+  const [feeSaving, setFeeSaving] = useState(false);
+
   // User balance modal state
   const [balanceUser, setBalanceUser] = useState<any>(null);
   const [balanceMode, setBalanceMode] = useState<"add" | "deduct" | "set">("add");
@@ -285,7 +291,14 @@ export default function AdminShell({ adminEmail }: { adminEmail: string }) {
   const loadOverview = useCallback(async () => {
     setOverviewLoading(true);
     try {
-      setOverview(await getAdminOverview());
+      const data = await getAdminOverview();
+      setOverview(data);
+      if (typeof data?.betFeePercent === "number") {
+        setBetFeeInput(String(data.betFeePercent));
+      }
+      if (typeof data?.payoutFeePercent === "number") {
+        setPayoutFeeInput(String(data.payoutFeePercent));
+      }
     } finally {
       setOverviewLoading(false);
     }
@@ -457,6 +470,25 @@ export default function AdminShell({ adminEmail }: { adminEmail: string }) {
       }
     } finally {
       setPromoteSaving(false);
+    }
+  };
+
+  const handleSaveFees = async (e: React.FormEvent) => {
+    e.preventDefault();
+    setFeeSaving(true);
+    try {
+      const res = await adminUpdatePlatformSettings({
+        betFeePercent: Number(betFeeInput),
+        payoutFeePercent: Number(payoutFeeInput),
+      });
+      if (res.success) {
+        toast({ title: "Fees Updated", description: res.message });
+        loadOverview();
+      } else {
+        toast({ variant: "destructive", title: "Error", description: res.message });
+      }
+    } finally {
+      setFeeSaving(false);
     }
   };
 
@@ -697,6 +729,24 @@ export default function AdminShell({ adminEmail }: { adminEmail: string }) {
                 </div>
 
                 <div className={`${glassCard} p-5 relative overflow-hidden`}>
+                  <div className="absolute -right-6 -top-6 h-24 w-24 rounded-full bg-indigo-500/15 blur-2xl" />
+                  <div className="flex items-center justify-between text-xs font-medium text-slate-500">
+                    <span>Total Users Balance</span>
+                    <Wallet className="h-4 w-4 text-indigo-600" />
+                  </div>
+                  {overviewLoading ? (
+                    <Skeleton className="h-8 w-32 mt-2" />
+                  ) : (
+                    <p className="text-2xl font-extrabold text-indigo-700 mt-2">
+                      {formatAmount(overview?.totalUsersBalance || 0)}
+                    </p>
+                  )}
+                  <p className="mt-2 text-xs text-slate-500">
+                    Combined wallet liability across {overview?.totalUsers || 0} users
+                  </p>
+                </div>
+
+                <div className={`${glassCard} p-5 relative overflow-hidden`}>
                   <div className="absolute -right-6 -top-6 h-24 w-24 rounded-full bg-emerald-500/15 blur-2xl" />
                   <div className="flex items-center justify-between text-xs font-medium text-slate-500">
                     <span>Total Recharges</span>
@@ -752,7 +802,8 @@ export default function AdminShell({ adminEmail }: { adminEmail: string }) {
                     </p>
                   )}
                   <p className="mt-2 text-xs text-slate-500">
-                    10% Fees Earned: {formatAmount(overview?.totalFees || 0)}
+                    Bet Fees: {formatAmount(overview?.totalFees || 0)} • Payout Fees:{" "}
+                    {formatAmount(overview?.totalPayoutFees || 0)}
                   </p>
                 </div>
 
@@ -1753,6 +1804,65 @@ export default function AdminShell({ adminEmail }: { adminEmail: string }) {
                 </Button>
               </div>
 
+              {/* Configurable Bet & Payout Fees */}
+              <div className={`${glassCard} p-6 space-y-4 lg:col-span-2`}>
+                <div className="flex items-center gap-3">
+                  <div className="h-10 w-10 rounded-2xl bg-fuchsia-100 text-fuchsia-600 flex items-center justify-center">
+                    <Coins className="h-5 w-5" />
+                  </div>
+                  <div>
+                    <h3 className="font-bold text-slate-900">
+                      Fee Configuration (Bet &amp; Payout)
+                    </h3>
+                    <p className="text-xs text-slate-500">
+                      Changes take effect immediately on all new bets and withdrawal payouts.
+                    </p>
+                  </div>
+                </div>
+                <form
+                  onSubmit={handleSaveFees}
+                  className="grid grid-cols-1 sm:grid-cols-3 gap-4 items-end"
+                >
+                  <div className="space-y-1.5">
+                    <label className="text-xs font-semibold text-slate-600">
+                      Bet Fee (%)
+                    </label>
+                    <Input
+                      type="number"
+                      min="0"
+                      max="50"
+                      step="0.1"
+                      value={betFeeInput}
+                      onChange={(e) => setBetFeeInput(e.target.value)}
+                      className="rounded-xl bg-white/80 border-white"
+                      required
+                    />
+                  </div>
+                  <div className="space-y-1.5">
+                    <label className="text-xs font-semibold text-slate-600">
+                      Payout Processing Fee (%)
+                    </label>
+                    <Input
+                      type="number"
+                      min="0"
+                      max="50"
+                      step="0.1"
+                      value={payoutFeeInput}
+                      onChange={(e) => setPayoutFeeInput(e.target.value)}
+                      className="rounded-xl bg-white/80 border-white"
+                      required
+                    />
+                  </div>
+                  <Button
+                    type="submit"
+                    disabled={feeSaving}
+                    className="rounded-xl bg-gradient-to-r from-violet-600 to-fuchsia-600 text-white shadow-[0_6px_20px_rgba(139,92,246,0.35)]"
+                  >
+                    {feeSaving ? "Saving..." : "Save Fee Settings"}
+                  </Button>
+                </form>
+              </div>
+
               {/* Platform Configuration Summary */}
               <div className={`${glassCard} p-6 space-y-3 lg:col-span-2`}>
                 <h3 className="font-bold text-slate-900">
@@ -1772,15 +1882,16 @@ export default function AdminShell({ adminEmail }: { adminEmail: string }) {
                     </p>
                   </div>
                   <div className="rounded-2xl bg-white/75 p-4">
-                    <p className="text-xs text-slate-500">Limits (Recharge / Withdraw)</p>
+                    <p className="text-xs text-slate-500">Active Fee Rates</p>
                     <p className="font-bold text-slate-900 mt-1">
-                      SLE 10 – SLE 100,000
+                      Bet {overview?.betFeePercent ?? 10}% • Payout{" "}
+                      {overview?.payoutFeePercent ?? 2}%
                     </p>
                   </div>
                   <div className="rounded-2xl bg-white/75 p-4">
-                    <p className="text-xs text-slate-500">Platform Fee & RNG</p>
+                    <p className="text-xs text-slate-500">Limits &amp; RNG</p>
                     <p className="font-bold text-slate-900 mt-1">
-                      10% Fee • CSPRNG
+                      SLE 10–100k • CSPRNG
                     </p>
                   </div>
                 </div>
