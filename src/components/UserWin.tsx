@@ -246,7 +246,7 @@ const UserWin = () => {
           ))}
         </Accordion>
       )}
-      <div className="flex mb-20 border-t pt-4 w-full items-center justify-between">
+      <div className="flex mb-2 border-t pt-4 w-full items-center justify-between">
         <div className="text-sm text-gray-500">
           {isLoading ? (
             <span>Loading...</span>

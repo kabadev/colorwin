@@ -7,9 +7,9 @@ export default function Layout({
   children: React.ReactNode;
 }>) {
   return (
-    <div className="bg-[url('/bg-win.png')]/  fixed top-0 bottom-0 left-0 right-0  h-screen w-full bg-fixed max-md:bg-opacity-10 bg-no-repeat bg-cover">
+    <div className="min-h-screen w-full bg-gray-100">
       <Navbar />
-      <div className="md:w-[100%] mt-[60px] md:mt-[70px] max-md:mb-[80px] ">
+      <div className="w-full pt-[60px] md:pt-[70px] pb-[88px] md:pb-[96px]">
         {children}
       </div>
       <Footer />

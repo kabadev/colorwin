@@ -84,8 +84,8 @@ export async function POST(request: Request) {
         name: customerName,
       },
       reference,
-      authorizedProviders: [...ALLOWED_MOMO_PROVIDERS],
-      authorizedPhoneNumber: e164Mobile,
+      // authorizedProviders: [...ALLOWED_MOMO_PROVIDERS],
+      // authorizedPhoneNumber: e164Mobile,
       metadata: {
         amount: amountCheck.amount.toString(),
         name: customerName,

@@ -18,7 +18,7 @@ import {
 
 const Navbar = () => {
   return (
-    <div className="border-b flex items-center justify-between fixed top-0 w-full backdrop-blur-sm bg-white/30 h-[60px] md:h-[70px] px-3 md:px-32 z-50">
+    <div className="border-b border-white/60 flex items-center justify-between fixed top-0 w-full backdrop-blur-md bg-white/75 shadow-sm h-[60px] md:h-[70px] px-3 md:px-32 z-50">
       <div className="flex items-center">
         <Sheet>
           <SheetTrigger asChild>

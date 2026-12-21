@@ -145,7 +145,7 @@ const TransactionHistory = () => {
           ))}
         </Accordion>
       )}
-      <div className="flex mb-20 border-t pt-4 w-full items-center justify-between">
+      <div className="flex mb-2 border-t pt-4 w-full items-center justify-between">
         <div className="text-sm text-muted-foreground">
           {isLoading ? (
             <span>Loading...</span>
