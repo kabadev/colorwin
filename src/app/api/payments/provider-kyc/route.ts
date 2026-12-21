@@ -14,7 +14,7 @@ export async function GET(request: Request) {
     if (!clerkUser?.id) {
       return NextResponse.json(
         { success: false, message: "Unauthorized" },
-        { status: 401 }
+        { status: 401 },
       );
     }
 
@@ -25,7 +25,7 @@ export async function GET(request: Request) {
     if (!provider || !ALLOWED_MOMO_PROVIDERS.includes(provider)) {
       return NextResponse.json(
         { success: false, message: "Invalid provider. Allowed: m17, m18" },
-        { status: 400 }
+        { status: 400 },
       );
     }
 
@@ -36,7 +36,7 @@ export async function GET(request: Request) {
           success: false,
           message: "Valid 8-digit Sierra Leone mobile number is required",
         },
-        { status: 400 }
+        { status: 400 },
       );
     }
 
@@ -75,7 +75,7 @@ export async function GET(request: Request) {
           error?.message ||
           "Could not verify this mobile money number for the selected provider.",
       },
-      { status: 404 }
+      { status: 404 },
     );
   }
 }

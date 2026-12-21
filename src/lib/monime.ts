@@ -101,7 +101,7 @@ function getMonimeConfig(apiKeyEnv: "payment" | "payout" = "payment") {
   }
   if (!apiKey) {
     throw new Error(
-      `Missing ${apiKeyEnv === "payout" ? "MONIME_PAYOUT_API_KEY" : "MONIME_API_KEY"} environment variable`
+      `Missing ${apiKeyEnv === "payout" ? "MONIME_PAYOUT_API_KEY" : "MONIME_API_KEY"} environment variable`,
     );
   }
 
@@ -130,7 +130,7 @@ export function toE164SierraLeone(eightDigitMobile: string): string {
 export function validateAmount(
   rawAmount: unknown,
   min: number,
-  max: number
+  max: number,
 ): { valid: true; amount: number } | { valid: false; message: string } {
   const num = typeof rawAmount === "number" ? rawAmount : Number(rawAmount);
   if (!Number.isFinite(num) || isNaN(num)) {
@@ -153,7 +153,7 @@ export async function monimeFetch<T>(
     body?: Record<string, unknown>;
     idempotencyKey?: string;
     keyType?: "payment" | "payout";
-  } = {}
+  } = {},
 ): Promise<MonimeApiResponse<T>> {
   const { spaceId, apiKey } = getMonimeConfig(options.keyType ?? "payment");
   const method = options.method ?? "GET";
@@ -183,7 +183,9 @@ export async function monimeFetch<T>(
   try {
     data = await response.json();
   } catch {
-    throw new Error(`Monime API returned non-JSON response (HTTP ${response.status})`);
+    throw new Error(
+      `Monime API returned non-JSON response (HTTP ${response.status})`,
+    );
   }
 
   if (!response.ok || !data.success) {
@@ -191,16 +193,19 @@ export async function monimeFetch<T>(
       data.error?.message ||
       data.messages?.[0] ||
       `Monime API error (HTTP ${response.status})`;
+    console.log(errMsg);
     throw new Error(errMsg);
   }
 
   return data;
 }
 
-export async function fetchMonimePaymentCode(id: string): Promise<MonimePaymentCode> {
+export async function fetchMonimePaymentCode(
+  id: string,
+): Promise<MonimePaymentCode> {
   const data = await monimeFetch<MonimePaymentCode>(
     `/payment-codes/${encodeURIComponent(id)}`,
-    { method: "GET", keyType: "payment" }
+    { method: "GET", keyType: "payment" },
   );
   if (!data.result) {
     throw new Error("Payment code not found");
@@ -211,7 +216,7 @@ export async function fetchMonimePaymentCode(id: string): Promise<MonimePaymentC
 export async function fetchMonimePayout(id: string): Promise<MonimePayout> {
   const data = await monimeFetch<MonimePayout>(
     `/payouts/${encodeURIComponent(id)}`,
-    { method: "GET", keyType: "payout" }
+    { method: "GET", keyType: "payout" },
   );
   if (!data.result) {
     throw new Error("Payout not found");
@@ -221,12 +226,13 @@ export async function fetchMonimePayout(id: string): Promise<MonimePayout> {
 
 export async function fetchMonimeProviderKyc(
   providerId: MomoProvider,
-  accountId: string
+  accountId: string,
 ): Promise<MonimeProviderKyc> {
   const data = await monimeFetch<MonimeProviderKyc>(
     `/provider-kyc/${encodeURIComponent(providerId)}?accountId=${encodeURIComponent(accountId)}`,
-    { method: "GET", keyType: "payout" }
+    { method: "GET", keyType: "payment" },
   );
+
   if (!data.result) {
     throw new Error("Account not found for this provider");
   }
@@ -244,7 +250,7 @@ export async function fetchMonimeProviderKyc(
 export function verifyMonimeWebhookSignature(
   rawBody: Buffer,
   signatureHeader: string | null,
-  secret: string
+  secret: string,
 ): { valid: boolean; reason?: string } {
   if (!signatureHeader) {
     return { valid: false, reason: "Missing monime-signature header" };
@@ -254,7 +260,7 @@ export function verifyMonimeWebhookSignature(
     signatureHeader.split(",").map((part) => {
       const [key, ...rest] = part.split("=");
       return [key.trim(), rest.join("=").trim()];
-    })
+    }),
   );
 
   const t = parts.t;
@@ -298,20 +304,29 @@ export function verifyMonimeWebhookSignature(
  */
 export async function creditCompletedPaymentCode(
   paymentCode: MonimePaymentCode,
-  webhookEventId?: string
+  webhookEventId?: string,
 ): Promise<{ credited: boolean; alreadyCredited: boolean; amount?: number }> {
   if (paymentCode.status !== "completed") {
     return { credited: false, alreadyCredited: false };
   }
 
-  const amountObj = paymentCode.processedPaymentData?.amount ?? paymentCode.amount;
-  if (!amountObj || amountObj.currency !== "SLE" || !Number.isFinite(amountObj.value) || amountObj.value <= 0) {
-    throw new Error("Invalid payment amount or currency in Monime payment code");
+  const amountObj =
+    paymentCode.processedPaymentData?.amount ?? paymentCode.amount;
+  if (
+    !amountObj ||
+    amountObj.currency !== "SLE" ||
+    !Number.isFinite(amountObj.value) ||
+    amountObj.value <= 0
+  ) {
+    throw new Error(
+      "Invalid payment amount or currency in Monime payment code",
+    );
   }
 
   const amountSLE = Math.round(amountObj.value) / 100;
   const clerkId = paymentCode.metadata?.userId;
-  const mobile = paymentCode.metadata?.mobile || paymentCode.authorizedPhoneNumber || "";
+  const mobile =
+    paymentCode.metadata?.mobile || paymentCode.authorizedPhoneNumber || "";
 
   await connect();
 
@@ -362,11 +377,15 @@ export async function creditCompletedPaymentCode(
         ...(webhookEventId ? { webhookEventId } : {}),
       },
     },
-    { new: true }
+    { new: true },
   );
 
   if (!claimed) {
-    return { credited: false, alreadyCredited: true, amount: existingTx.amount };
+    return {
+      credited: false,
+      alreadyCredited: true,
+      amount: existingTx.amount,
+    };
   }
 
   // Credit user balance atomically
@@ -375,7 +394,7 @@ export async function creditCompletedPaymentCode(
     {
       $inc: { balance: amountSLE },
       $set: { lastpaymentId: paymentCode.id },
-    }
+    },
   );
 
   return { credited: true, alreadyCredited: false, amount: amountSLE };
@@ -387,7 +406,7 @@ export async function creditCompletedPaymentCode(
 export async function updatePaymentCodeTransactionStatus(
   paymentCodeId: string,
   status: "pending" | "processing" | "expired" | "cancelled",
-  webhookEventId?: string
+  webhookEventId?: string,
 ): Promise<void> {
   await connect();
   await Transaction.updateOne(
@@ -397,7 +416,7 @@ export async function updatePaymentCodeTransactionStatus(
         status,
         ...(webhookEventId ? { webhookEventId } : {}),
       },
-    }
+    },
   );
 }
 
@@ -409,7 +428,7 @@ export async function settlePayoutFromWebhook(
   payoutId: string,
   outcome: "completed" | "failed",
   failureReason?: string,
-  webhookEventId?: string
+  webhookEventId?: string,
 ): Promise<{ updated: boolean; refunded: boolean }> {
   await connect();
 
@@ -426,7 +445,7 @@ export async function settlePayoutFromWebhook(
           ...(webhookEventId ? { webhookEventId } : {}),
         },
       },
-      { new: true }
+      { new: true },
     );
     return { updated: Boolean(res), refunded: false };
   }
@@ -447,7 +466,7 @@ export async function settlePayoutFromWebhook(
         ...(webhookEventId ? { webhookEventId } : {}),
       },
     },
-    { new: true }
+    { new: true },
   );
 
   if (!failedTx) {
@@ -457,7 +476,7 @@ export async function settlePayoutFromWebhook(
   // Refund the deducted balance atomically
   await User.updateOne(
     { _id: failedTx.userId },
-    { $inc: { balance: failedTx.amount } }
+    { $inc: { balance: failedTx.amount } },
   );
 
   return { updated: true, refunded: true };

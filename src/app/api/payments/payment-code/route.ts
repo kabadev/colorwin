@@ -21,7 +21,7 @@ export async function POST(request: Request) {
     if (!clerkUser?.id) {
       return NextResponse.json(
         { success: false, message: "Unauthorized" },
-        { status: 401 }
+        { status: 401 },
       );
     }
 
@@ -29,20 +29,23 @@ export async function POST(request: Request) {
     const amountCheck = validateAmount(
       body?.amount,
       MIN_RECHARGE_AMOUNT,
-      MAX_RECHARGE_AMOUNT
+      MAX_RECHARGE_AMOUNT,
     );
     if (!amountCheck.valid) {
       return NextResponse.json(
         { success: false, message: amountCheck.message },
-        { status: 400 }
+        { status: 400 },
       );
     }
 
     const cleanMobile = normalizeSierraLeoneMobile(body?.mobile);
     if (!cleanMobile) {
       return NextResponse.json(
-        { success: false, message: "Valid 8-digit Sierra Leone mobile number is required" },
-        { status: 400 }
+        {
+          success: false,
+          message: "Valid 8-digit Sierra Leone mobile number is required",
+        },
+        { status: 400 },
       );
     }
 
@@ -51,7 +54,7 @@ export async function POST(request: Request) {
     if (!dbUser) {
       return NextResponse.json(
         { success: false, message: "User not found" },
-        { status: 404 }
+        { status: 404 },
       );
     }
 
@@ -62,7 +65,8 @@ export async function POST(request: Request) {
       "Color Win User";
 
     const e164Mobile = toE164SierraLeone(cleanMobile);
-    const reference = `cw_${dbUser._id.toString().slice(-8)}_${Date.now()}`.slice(0, 64);
+    const reference =
+      `cw_${dbUser._id.toString().slice(-8)}_${Date.now()}`.slice(0, 64);
     const idempotencyKey = crypto.randomUUID();
 
     // Monime caph.2025-08-23 Payment Code creation payload
@@ -100,7 +104,7 @@ export async function POST(request: Request) {
     if (!paymentCode?.id) {
       return NextResponse.json(
         { success: false, error: "Invalid response from Monime" },
-        { status: 502 }
+        { status: 502 },
       );
     }
 
@@ -123,7 +127,7 @@ export async function POST(request: Request) {
         success: false,
         error: error?.message || "Failed to create payment code",
       },
-      { status: 500 }
+      { status: 500 },
     );
   }
 }

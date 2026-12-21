@@ -13,7 +13,7 @@ const MAX_STREAM_DURATION_MS = 11 * 60 * 1000; // 11 minutes
 
 export async function GET(
   request: Request,
-  { params }: { params: Promise<{ id: string }> }
+  { params }: { params: Promise<{ id: string }> },
 ) {
   const clerkUser = await currentUser();
   if (!clerkUser?.id) {
@@ -24,7 +24,7 @@ export async function GET(
   if (!id || !/^pmc-[A-Za-z0-9_-]+$/.test(id)) {
     return NextResponse.json(
       { error: "Invalid payment code ID" },
-      { status: 400 }
+      { status: 400 },
     );
   }
 
@@ -40,7 +40,7 @@ export async function GET(
   } catch (error: any) {
     return NextResponse.json(
       { error: error?.message || "Payment code not found" },
-      { status: 404 }
+      { status: 404 },
     );
   }
 
@@ -79,7 +79,9 @@ export async function GET(
     try {
       // Fast path: check if webhook already credited this transaction in DB
       await connect();
-      const dbTx = await Transaction.findOne({ externalId: id }).lean() as any;
+      const dbTx = (await Transaction.findOne({
+        externalId: id,
+      }).lean()) as any;
       if (dbTx?.status === "completed" && dbTx?.credited) {
         await writeEvent({ status: "completed", enable: false });
         await closeStream();

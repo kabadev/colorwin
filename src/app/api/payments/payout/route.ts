@@ -26,7 +26,7 @@ export async function POST(request: Request) {
     if (!clerkUser?.id) {
       return NextResponse.json(
         { success: false, message: "Unauthorized" },
-        { status: 401 }
+        { status: 401 },
       );
     }
 
@@ -35,12 +35,12 @@ export async function POST(request: Request) {
     const amountCheck = validateAmount(
       body?.amount,
       MIN_WITHDRAW_AMOUNT,
-      MAX_WITHDRAW_AMOUNT
+      MAX_WITHDRAW_AMOUNT,
     );
     if (!amountCheck.valid) {
       return NextResponse.json(
         { success: false, message: amountCheck.message },
-        { status: 400 }
+        { status: 400 },
       );
     }
 
@@ -51,7 +51,7 @@ export async function POST(request: Request) {
           success: false,
           message: "Invalid mobile money provider. Allowed: m17, m18",
         },
-        { status: 400 }
+        { status: 400 },
       );
     }
 
@@ -62,7 +62,7 @@ export async function POST(request: Request) {
           success: false,
           message: "Valid 8-digit Sierra Leone mobile number is required",
         },
-        { status: 400 }
+        { status: 400 },
       );
     }
 
@@ -73,15 +73,17 @@ export async function POST(request: Request) {
     const updatedUser = await User.findOneAndUpdate(
       { clerkId: clerkUser.id, balance: { $gte: amountCheck.amount } },
       { $inc: { balance: -amountCheck.amount } },
-      { new: true }
+      { new: true },
     );
 
     if (!updatedUser) {
-      const existingUser = await User.findOne({ clerkId: clerkUser.id }).lean() as any;
+      const existingUser = (await User.findOne({
+        clerkId: clerkUser.id,
+      }).lean()) as any;
       if (!existingUser) {
         return NextResponse.json(
           { success: false, message: "User not found in database" },
-          { status: 404 }
+          { status: 404 },
         );
       }
       return NextResponse.json(
@@ -89,7 +91,7 @@ export async function POST(request: Request) {
           success: false,
           message: `Insufficient balance. Your balance is ${existingUser.balance} SLE.`,
         },
-        { status: 400 }
+        { status: 400 },
       );
     }
 
@@ -167,7 +169,7 @@ export async function POST(request: Request) {
           externalId: payout.id,
           status: payout.status || "pending",
         },
-      }
+      },
     );
 
     // Balance is now committed; async failures will be refunded via `payout.failed` webhook
@@ -187,7 +189,7 @@ export async function POST(request: Request) {
         await connect();
         await User.updateOne(
           { _id: deductedUserId },
-          { $inc: { balance: deductedAmount } }
+          { $inc: { balance: deductedAmount } },
         );
         if (pendingTxId) {
           await Transaction.updateOne(
@@ -198,11 +200,14 @@ export async function POST(request: Request) {
                 refunded: true,
                 failureReason: error?.message || "Monime payout request failed",
               },
-            }
+            },
           );
         }
       } catch (refundErr) {
-        console.error("CRITICAL: Failed to refund user after payout error:", refundErr);
+        console.error(
+          "CRITICAL: Failed to refund user after payout error:",
+          refundErr,
+        );
       }
     }
 
@@ -211,7 +216,7 @@ export async function POST(request: Request) {
         success: false,
         error: error?.message || "Failed to process withdrawal",
       },
-      { status: 500 }
+      { status: 500 },
     );
   }
 }
