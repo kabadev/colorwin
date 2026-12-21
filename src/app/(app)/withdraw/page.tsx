@@ -254,13 +254,9 @@ const Withdraw = () => {
                 <SelectContent>
                   <SelectItem value="m17" className="p-3">
                     <div className="flex items-center gap-2 cursor-pointer">
-                      <Image
-                        src={"https://monime.io/logos/orangeMoney.png"}
-                        alt="Orange Money Logo"
-                        width={40}
-                        height={40}
-                        className="rounded-md"
-                      />
+                      <div className="flex h-9 w-9 items-center justify-center rounded-md bg-orange-500 text-xs font-extrabold text-white">
+                        OM
+                      </div>
                       <p className="text-md md:text-xl font-bold">
                         Orange Money
                       </p>
@@ -268,13 +264,9 @@ const Withdraw = () => {
                   </SelectItem>
                   <SelectItem value="m18" className="p-3">
                     <div className="flex items-center gap-2 cursor-pointer">
-                      <Image
-                        src={"https://monime.io/logos/afrimoney.png"}
-                        alt="Afri Money Logo"
-                        width={40}
-                        height={40}
-                        className="rounded-md"
-                      />
+                      <div className="flex h-9 w-9 items-center justify-center rounded-md bg-purple-600 text-xs font-extrabold text-white">
+                        AM
+                      </div>
                       <p className="text-md md:text-xl font-bold">
                         Afri Money
                       </p>

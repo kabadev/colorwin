@@ -1,3 +1,5 @@
+"use client";
+
 import sidebarItems from "@/data/menu";
 import { UserButton } from "@clerk/nextjs";
 import Image from "next/image";

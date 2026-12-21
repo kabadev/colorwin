@@ -2,6 +2,7 @@ import crypto from "crypto";
 import { NextResponse } from "next/server";
 import { currentUser } from "@clerk/nextjs/server";
 import { connect } from "@/lib/db";
+import { ensureDbUser } from "@/lib/ensureUser";
 import User from "@/model/user";
 import Transaction from "@/model/transaction";
 import {
@@ -67,13 +68,14 @@ export async function POST(request: Request) {
     }
 
     await connect();
+    await ensureDbUser(clerkUser);
 
     // Atomically verify sufficient balance and deduct BEFORE calling Monime
     // Prevents concurrent double-withdrawal race conditions
     const updatedUser = await User.findOneAndUpdate(
       { clerkId: clerkUser.id, balance: { $gte: amountCheck.amount } },
       { $inc: { balance: -amountCheck.amount } },
-      { new: true },
+      { returnDocument: "after" },
     );
 
     if (!updatedUser) {

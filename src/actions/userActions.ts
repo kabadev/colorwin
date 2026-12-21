@@ -2,6 +2,7 @@
 
 import { connect } from "@/lib/db";
 import { mongooseConnect } from "@/lib/mongoose";
+import { ensureDbUser } from "@/lib/ensureUser";
 import Bet from "@/model/bet";
 import User from "@/model/user";
 import Transaction from "@/model/transaction";
@@ -18,36 +19,40 @@ export async function createUser(user: any) {
 }
 
 export async function getUserDetail() {
-  mongooseConnect();
-  const user = await currentUser();
+  try {
+    await mongooseConnect();
+    const user = await currentUser();
+    if (!user) return null;
 
-  const userData: any = await User.findOne({ clerkId: user?.id });
-  const currentUserData = JSON.parse(JSON.stringify(userData));
-  return currentUserData;
+    const userData = await ensureDbUser(user);
+    return JSON.parse(JSON.stringify(userData));
+  } catch (error) {
+    console.error("Error fetching user detail:", error);
+    return null;
+  }
 }
 
 export async function getBetHistory(page: number = 1, pageSize: number = 10) {
   try {
-    // Ensure database connection
-    mongooseConnect();
+    await mongooseConnect();
 
-    // Get the current user
     const user = await currentUser();
     if (!user) {
-      throw new Error("User not authenticated");
+      return { bets: [], currentPage: page, totalPages: 1, totalBets: 0 };
     }
 
-    const userData = await User.findOne({ clerkId: user.id });
-    // Fetch total number of bets for the user
+    const userData = await ensureDbUser(user);
+    if (!userData) {
+      return { bets: [], currentPage: page, totalPages: 1, totalBets: 0 };
+    }
+
     const totalBets = await Bet.countDocuments({
       userId: userData.clerkId,
       isSelectable: true,
     });
 
-    // Calculate total pages
-    const totalPages = Math.ceil(totalBets / pageSize);
+    const totalPages = Math.max(1, Math.ceil(totalBets / pageSize));
 
-    // Fetch bets for the given page with sorting and pagination
     const bets = await Bet.find({
       userId: userData.clerkId,
       isSelectable: true,
@@ -57,7 +62,6 @@ export async function getBetHistory(page: number = 1, pageSize: number = 10) {
       .limit(pageSize)
       .lean();
 
-    // Construct response data
     const betData = {
       bets,
       currentPage: page,
@@ -65,34 +69,45 @@ export async function getBetHistory(page: number = 1, pageSize: number = 10) {
       totalBets,
     };
 
-    // console.log(JSON.parse(JSON.stringify(betData)));
-
     return JSON.parse(JSON.stringify(betData));
   } catch (error) {
     console.error("Error fetching bet history:", error);
-    // throw new Error("Failed to fetch bet history");
+    return { bets: [], currentPage: page, totalPages: 1, totalBets: 0 };
   }
 }
 
-export async function getTransactionHistory(page: number = 1, pageSize: number = 10) {
+export async function getTransactionHistory(
+  page: number = 1,
+  pageSize: number = 10
+) {
   try {
-    mongooseConnect();
+    await mongooseConnect();
 
     const user = await currentUser();
     if (!user) {
-      throw new Error("User not authenticated");
+      return {
+        transactions: [],
+        currentPage: page,
+        totalPages: 1,
+        totalTransactions: 0,
+      };
     }
 
-    const userData = await User.findOne({ clerkId: user.id });
+    const userData = await ensureDbUser(user);
     if (!userData) {
-      return { transactions: [], currentPage: page, totalPages: 0, totalTransactions: 0 };
+      return {
+        transactions: [],
+        currentPage: page,
+        totalPages: 1,
+        totalTransactions: 0,
+      };
     }
 
     const totalTransactions = await Transaction.countDocuments({
       userId: userData._id,
     });
 
-    const totalPages = Math.ceil(totalTransactions / pageSize);
+    const totalPages = Math.max(1, Math.ceil(totalTransactions / pageSize));
 
     const transactions = await Transaction.find({
       userId: userData._id,
@@ -112,6 +127,11 @@ export async function getTransactionHistory(page: number = 1, pageSize: number =
     return JSON.parse(JSON.stringify(result));
   } catch (error) {
     console.error("Error fetching transaction history:", error);
-    return { transactions: [], currentPage: page, totalPages: 0, totalTransactions: 0 };
+    return {
+      transactions: [],
+      currentPage: page,
+      totalPages: 1,
+      totalTransactions: 0,
+    };
   }
 }

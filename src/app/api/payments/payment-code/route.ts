@@ -2,6 +2,7 @@ import crypto from "crypto";
 import { NextResponse } from "next/server";
 import { currentUser } from "@clerk/nextjs/server";
 import { connect } from "@/lib/db";
+import { ensureDbUser } from "@/lib/ensureUser";
 import User from "@/model/user";
 import Transaction from "@/model/transaction";
 import {
@@ -50,7 +51,7 @@ export async function POST(request: Request) {
     }
 
     await connect();
-    const dbUser = await User.findOne({ clerkId: clerkUser.id });
+    const dbUser = await ensureDbUser(clerkUser);
     if (!dbUser) {
       return NextResponse.json(
         { success: false, message: "User not found" },
