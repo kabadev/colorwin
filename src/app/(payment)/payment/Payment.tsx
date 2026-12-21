@@ -75,10 +75,14 @@ export default function Payment({ id }: { id: string }) {
       }
     };
 
-    eventSource.onerror = (error) => {
-      console.error("EventSource failed:", error);
-      setError("Lost connection to the server. Please refresh the page.");
-      eventSource.close();
+    let retryCount = 0;
+    eventSource.onerror = () => {
+      retryCount += 1;
+      // Allow EventSource to auto-reconnect on transient network blips
+      if (retryCount >= 3 || eventSource.readyState === EventSource.CLOSED) {
+        eventSource.close();
+        setError("Lost connection to the server. Please refresh the page.");
+      }
     };
 
     return () => {

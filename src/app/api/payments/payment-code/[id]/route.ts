@@ -1,5 +1,5 @@
 import { NextResponse } from "next/server";
-import { currentUser } from "@clerk/nextjs/server";
+import { auth } from "@clerk/nextjs/server";
 import { fetchMonimePaymentCode } from "@/lib/monime";
 
 export async function GET(
@@ -7,8 +7,9 @@ export async function GET(
   { params }: { params: Promise<{ id: string }> }
 ) {
   try {
-    const clerkUser = await currentUser();
-    if (!clerkUser?.id) {
+    // Use auth() (local JWT verification, zero network call to Clerk)
+    const { userId } = await auth();
+    if (!userId) {
       return NextResponse.json({ error: "Unauthorized" }, { status: 401 });
     }
 
@@ -25,7 +26,7 @@ export async function GET(
     // Prevent IDOR: ensure the authenticated user owns this payment code
     if (
       paymentCode.metadata?.userId &&
-      paymentCode.metadata.userId !== clerkUser.id
+      paymentCode.metadata.userId !== userId
     ) {
       return NextResponse.json({ error: "Forbidden" }, { status: 403 });
     }

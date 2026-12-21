@@ -1,5 +1,5 @@
 import { NextResponse } from "next/server";
-import { currentUser } from "@clerk/nextjs/server";
+import { auth } from "@clerk/nextjs/server";
 import {
   ALLOWED_MOMO_PROVIDERS,
   MomoProvider,
@@ -10,8 +10,8 @@ import {
 
 export async function GET(request: Request) {
   try {
-    const clerkUser = await currentUser();
-    if (!clerkUser?.id) {
+    const { userId } = await auth();
+    if (!userId) {
       return NextResponse.json(
         { success: false, message: "Unauthorized" },
         { status: 401 },

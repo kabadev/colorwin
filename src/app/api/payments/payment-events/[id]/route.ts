@@ -1,5 +1,5 @@
 import { NextResponse } from "next/server";
-import { currentUser } from "@clerk/nextjs/server";
+import { auth } from "@clerk/nextjs/server";
 import { connect } from "@/lib/db";
 import Transaction from "@/model/transaction";
 import {
@@ -15,8 +15,9 @@ export async function GET(
   request: Request,
   { params }: { params: Promise<{ id: string }> },
 ) {
-  const clerkUser = await currentUser();
-  if (!clerkUser?.id) {
+  // Use auth() (local JWT verification, zero network call to Clerk)
+  const { userId } = await auth();
+  if (!userId) {
     return NextResponse.json({ error: "Unauthorized" }, { status: 401 });
   }
 
@@ -33,7 +34,7 @@ export async function GET(
     const initialCode = await fetchMonimePaymentCode(id);
     if (
       initialCode.metadata?.userId &&
-      initialCode.metadata.userId !== clerkUser.id
+      initialCode.metadata.userId !== userId
     ) {
       return NextResponse.json({ error: "Forbidden" }, { status: 403 });
     }

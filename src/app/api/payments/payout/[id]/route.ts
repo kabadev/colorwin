@@ -1,5 +1,5 @@
 import { NextResponse } from "next/server";
-import { currentUser } from "@clerk/nextjs/server";
+import { auth } from "@clerk/nextjs/server";
 import { fetchMonimePayout } from "@/lib/monime";
 
 export async function GET(
@@ -7,8 +7,8 @@ export async function GET(
   { params }: { params: Promise<{ id: string }> }
 ) {
   try {
-    const clerkUser = await currentUser();
-    if (!clerkUser?.id) {
+    const { userId } = await auth();
+    if (!userId) {
       return NextResponse.json({ error: "Unauthorized" }, { status: 401 });
     }
 
@@ -22,7 +22,7 @@ export async function GET(
 
     const payout = await fetchMonimePayout(id);
 
-    if (payout.metadata?.userId && payout.metadata.userId !== clerkUser.id) {
+    if (payout.metadata?.userId && payout.metadata.userId !== userId) {
       return NextResponse.json({ error: "Forbidden" }, { status: 403 });
     }
 
