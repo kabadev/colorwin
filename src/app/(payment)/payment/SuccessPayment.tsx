@@ -47,7 +47,7 @@ export default function SuccessPayment({ amount }: any) {
           <div className="mb-4">
             <p className="text-muted-foreground">Amount</p>
             <h2 className="text-3xl md:text-4xl font-bold ">
-              LE {amount?.toLocaleString()}
+              SLE {amount?.toLocaleString()}
             </h2>
           </div>
 

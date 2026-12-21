@@ -192,11 +192,11 @@ const UserWin = () => {
                   </div>
                   <div className="flex gap-4">
                     <h2 className="text-[12px] font-bold">Amount:</h2>
-                    <h2 className="text-[12px]">Le {bet.initAmount}</h2>
+                    <h2 className="text-[12px]">SLE {bet.initAmount}</h2>
                   </div>
                   <div className="flex gap-4">
                     <h2 className="text-[12px] font-bold">Fee:</h2>
-                    <h2 className="text-[12px]">Le {bet.fee}</h2>
+                    <h2 className="text-[12px]">SLE {bet.fee}</h2>
                   </div>
                   <div className="flex gap-2">
                     <h2 className="text-[12px] font-bold">Date:</h2>

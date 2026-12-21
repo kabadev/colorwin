@@ -1,5 +1,6 @@
 "use server";
 
+import mongoose from "mongoose";
 import { connect } from "@/lib/db";
 import { mongooseConnect } from "@/lib/mongoose";
 import { ensureDbUser } from "@/lib/ensureUser";
@@ -32,7 +33,86 @@ export async function getUserDetail() {
   }
 }
 
-export async function getBetHistory(page: number = 1, pageSize: number = 10) {
+export async function getUserGameStats() {
+  try {
+    await mongooseConnect();
+    const user = await currentUser();
+    if (!user) {
+      return {
+        totalPlayed: 0,
+        totalWins: 0,
+        totalLosses: 0,
+        totalPending: 0,
+        totalStaked: 0,
+        winRate: 0,
+      };
+    }
+
+    const userData = await ensureDbUser(user);
+    if (!userData) {
+      return {
+        totalPlayed: 0,
+        totalWins: 0,
+        totalLosses: 0,
+        totalPending: 0,
+        totalStaked: 0,
+        winRate: 0,
+      };
+    }
+
+    const [totalPlayed, totalWins, totalLosses, totalPending, stakeAgg] =
+      await Promise.all([
+        Bet.countDocuments({ userId: userData.clerkId }),
+        Bet.countDocuments({
+          userId: userData.clerkId,
+          isSelectable: true,
+          isWin: true,
+        }),
+        Bet.countDocuments({
+          userId: userData.clerkId,
+          isSelectable: true,
+          isWin: false,
+        }),
+        Bet.countDocuments({
+          userId: userData.clerkId,
+          isSelectable: false,
+        }),
+        Bet.aggregate([
+          { $match: { userId: userData.clerkId } },
+          { $group: { _id: null, total: { $sum: "$initAmount" } } },
+        ]),
+      ]);
+
+    const settled = totalWins + totalLosses;
+    const winRate = settled > 0 ? Math.round((totalWins / settled) * 100) : 0;
+    const totalStaked = Math.round(((stakeAgg?.[0]?.total || 0) as number) * 100) / 100;
+
+    return {
+      totalPlayed,
+      totalWins,
+      totalLosses,
+      totalPending,
+      totalStaked,
+      winRate,
+    };
+  } catch (error) {
+    console.error("Error fetching user game stats:", error);
+    return {
+      totalPlayed: 0,
+      totalWins: 0,
+      totalLosses: 0,
+      totalPending: 0,
+      totalStaked: 0,
+      winRate: 0,
+    };
+  }
+}
+
+export async function getBetHistory(
+  page: number = 1,
+  pageSize: number = 10,
+  includePending: boolean = false
+) {
   try {
     await mongooseConnect();
 
@@ -46,17 +126,15 @@ export async function getBetHistory(page: number = 1, pageSize: number = 10) {
       return { bets: [], currentPage: page, totalPages: 1, totalBets: 0 };
     }
 
-    const totalBets = await Bet.countDocuments({
-      userId: userData.clerkId,
-      isSelectable: true,
-    });
+    const filter: Record<string, unknown> = { userId: userData.clerkId };
+    if (!includePending) {
+      filter.isSelectable = true;
+    }
 
+    const totalBets = await Bet.countDocuments(filter);
     const totalPages = Math.max(1, Math.ceil(totalBets / pageSize));
 
-    const bets = await Bet.find({
-      userId: userData.clerkId,
-      isSelectable: true,
-    })
+    const bets = await Bet.find(filter)
       .sort({ createdAt: -1 })
       .skip((page - 1) * pageSize)
       .limit(pageSize)
@@ -133,5 +211,39 @@ export async function getTransactionHistory(
       totalPages: 1,
       totalTransactions: 0,
     };
+  }
+}
+
+export async function getTransactionById(id: string) {
+  try {
+    if (!id || !mongoose.Types.ObjectId.isValid(id)) {
+      return null;
+    }
+
+    await mongooseConnect();
+
+    const user = await currentUser();
+    if (!user) {
+      return null;
+    }
+
+    const userData = await ensureDbUser(user);
+    if (!userData) {
+      return null;
+    }
+
+    const transaction = await Transaction.findOne({
+      _id: id,
+      userId: userData._id,
+    }).lean();
+
+    if (!transaction) {
+      return null;
+    }
+
+    return JSON.parse(JSON.stringify(transaction));
+  } catch (error) {
+    console.error("Error fetching transaction by id:", error);
+    return null;
   }
 }

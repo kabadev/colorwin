@@ -41,6 +41,9 @@ const transactionSchema = new mongoose.Schema(
     failureReason: {
       type: String,
     },
+    transactionReference: {
+      type: String,
+    },
     webhookEventId: {
       type: String,
     },

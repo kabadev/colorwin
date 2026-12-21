@@ -210,7 +210,7 @@ export default function Payment({ id }: { id: string }) {
       <div className="mb-4 max-md: text-center mt-4">
         <p className="text-muted-foreground">Amount</p>
         <h2 className="text-3xl md:text-4xl font-bold text-primary">
-          LE {paymentCode.amount.value / 100}
+          SLE {paymentCode.amount.value / 100}
         </h2>
       </div>
 

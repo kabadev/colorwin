@@ -23,10 +23,9 @@ export const formatTime = (dateString: string) => {
 };
 
 export const formatAmount = (amount: number) => {
-  return new Intl.NumberFormat("en-US", {
-    style: "currency",
-    currency: "USD",
+  const safe = Number.isFinite(Number(amount)) ? Number(amount) : 0;
+  return `SLE ${safe.toLocaleString("en-US", {
     minimumFractionDigits: 2,
     maximumFractionDigits: 2,
-  }).format(amount);
+  })}`;
 };

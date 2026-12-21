@@ -91,8 +91,8 @@ const Recharge = () => {
             <div className="bg-white">
               <p className="mb-1 text-sm font-medium">Enter amount</p>
               <div className="border flex items-center gap-2 p-2 h-16 rounded-md">
-                <p className="font-bold text-3xl md:text-5xl text-muted-foreground">
-                  Le
+                <p className="font-bold text-3xl md:text-5xl text-muted-foreground font-mono">
+                  SLE
                 </p>
                 <input
                   className="bg-transparent outline-none border-none w-full font-bold text-3xl md:text-5xl"
