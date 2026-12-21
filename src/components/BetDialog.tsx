@@ -54,7 +54,7 @@ export function BetDialog({
   const { fetchUserDetails } = useUserContext();
   const [amount, setAmount] = React.useState(CONTRACT_AMOUNTS[0]);
   const [quantity, setQuantity] = React.useState(1);
-  const [agreed, setAgreed] = React.useState(true);
+  const [agreed, setAgreed] = React.useState(false);
   const [error, setError] = React.useState<any>(null);
   const [isLoading, setIsLoading] = React.useState(false);
   const [isSubmited, setIsSubmited] = React.useState(false);
@@ -98,12 +98,12 @@ export function BetDialog({
     setError("");
     setAmount(CONTRACT_AMOUNTS[0]);
     setQuantity(1);
-    setAgreed(true);
+    setAgreed(false);
   };
 
   return (
     <Dialog open={isOpen} onOpenChange={handleClose}>
-      <DialogContent className="sm:max-w-md p-0 overflow-hidden">
+      <DialogContent className="w-[calc(100%-2rem)] sm:w-full sm:max-w-md rounded-3xl bg-white/80 backdrop-blur-2xl border border-white/60 shadow-[0_20px_60px_rgba(0,0,0,0.2)] p-0 overflow-hidden">
         {isSubmited ? (
           <div className="h-80 flex flex-col items-center justify-between p-4">
             <h2 className="text-xl font-bold">
@@ -188,8 +188,13 @@ export function BetDialog({
                   </div>
                 </div>
 
-                <div className="text-sm text-gray-600">
-                  Total contract money is {amount * quantity}
+                <div className="rounded-2xl bg-white/70 backdrop-blur-md p-3.5 flex items-center justify-between">
+                  <span className="text-sm font-medium text-gray-600">
+                    Total Contract Money
+                  </span>
+                  <span className="text-2xl font-extrabold text-primary">
+                    SLE {(amount * quantity).toLocaleString()}
+                  </span>
                 </div>
 
                 <div className="flex items-center space-x-2">

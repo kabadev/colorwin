@@ -26,10 +26,10 @@ const Navbar = () => {
               <Menu className="h-6 w-6 cursor-pointer" />
             </Button>
           </SheetTrigger>
-          <SheetContent side="left" className="w-[300px] sm:w-[320px] p-6 bg-slate-900 text-white border-r border-slate-800 flex flex-col justify-between">
+          <SheetContent side="left" className="w-[300px] sm:w-[320px] p-6 bg-white/95 backdrop-blur-xl text-gray-900 border-r border-gray-200 flex flex-col justify-between">
             <div>
               <SheetHeader className="mb-6">
-                <SheetTitle className="text-white flex items-center gap-2">
+                <SheetTitle className="text-gray-900 flex items-center gap-2">
                   <Image
                     src="/cwinlogo1.png"
                     alt="Color Win Logo"
@@ -37,24 +37,24 @@ const Navbar = () => {
                     height={40}
                     className="object-contain"
                   />
-                  <span className="text-xl font-bold bg-gradient-to-r from-violet-400 via-pink-400 to-red-400 bg-clip-text text-transparent">
+                  <span className="text-xl font-bold text-primary">
                     Color Win
                   </span>
                 </SheetTitle>
-                <SheetDescription className="text-slate-400 text-left text-xs">
-                  Access recharge, withdrawals, transaction history, and support.
+                <SheetDescription className="text-gray-500 text-left text-xs">
+                  Access recharge, withdrawals, transaction history, and game rules.
                 </SheetDescription>
               </SheetHeader>
-              <div className="flex flex-col gap-2 mt-4">
+              <div className="flex flex-col gap-1.5 mt-4">
                 {sidebarItems.map((item) => {
                   const IconComponent = item.icon;
                   return (
                     <Link
                       key={item.name}
                       href={item.path}
-                      className="flex items-center gap-4 px-4 py-3 rounded-lg text-slate-300 hover:text-white hover:bg-slate-800/60 transition-all duration-200"
+                      className="flex items-center gap-4 px-4 py-3 rounded-xl text-gray-700 hover:text-primary hover:bg-gray-100 transition-all duration-200"
                     >
-                      <IconComponent className="h-5 w-5 text-violet-400" />
+                      <IconComponent className="h-5 w-5 text-primary" />
                       <span className="font-medium">{item.name}</span>
                     </Link>
                   );
@@ -62,8 +62,8 @@ const Navbar = () => {
               </div>
             </div>
             
-            <div className="border-t border-slate-800 pt-4 text-center">
-              <p className="text-slate-500 text-[10px]">Color Win v1.0.0 • All Rights Reserved</p>
+            <div className="border-t border-gray-200 pt-4 text-center">
+              <p className="text-gray-400 text-[10px]">Color Win v1.0.0 • All Rights Reserved</p>
             </div>
           </SheetContent>
         </Sheet>
