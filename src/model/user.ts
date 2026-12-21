@@ -33,7 +33,19 @@ const UserSchema = new Schema({
   lastpaymentId: {
     type: String,
   },
-});
+  isAdmin: {
+    type: Boolean,
+    default: false,
+  },
+  isBanned: {
+    type: Boolean,
+    default: false,
+  },
+  banReason: {
+    type: String,
+    default: "",
+  },
+}, { timestamps: true });
 
 const User = models?.User || model("User", UserSchema);
 

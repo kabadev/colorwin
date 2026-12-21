@@ -158,19 +158,31 @@ export async function addContract(contractData: {
       : 10;
     const potentialPayout = netAmount * multiplier;
 
-    // Atomically check and deduct user balance (prevents concurrent double-spend)
+    // Atomically check and deduct user balance (prevents concurrent double-spend and blocks banned accounts)
     const updatedUser = await User.findOneAndUpdate(
-      { clerkId: currentUserData.id, balance: { $gte: initAmount } },
+      {
+        clerkId: currentUserData.id,
+        isBanned: { $ne: true },
+        balance: { $gte: initAmount },
+      },
       { $inc: { balance: -initAmount } },
-      { new: true },
+      { returnDocument: "after" },
     );
 
     if (!updatedUser) {
-      const exists = await User.exists({ clerkId: currentUserData.id });
-      return {
-        success: false,
-        message: exists ? "Insufficient balance" : "User not found",
-      };
+      const existing: any = await User.findOne({ clerkId: currentUserData.id }).lean();
+      if (!existing) {
+        return { success: false, message: "User not found" };
+      }
+      if (existing.isBanned) {
+        return {
+          success: false,
+          message: existing.banReason
+            ? `Account suspended: ${existing.banReason}`
+            : "Your account has been suspended.",
+        };
+      }
+      return { success: false, message: "Insufficient balance" };
     }
 
     deductedClerkId = currentUserData.id;

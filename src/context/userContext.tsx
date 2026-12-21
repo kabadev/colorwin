@@ -18,6 +18,8 @@ interface User {
   firstName?: string;
   lastName?: string;
   balance: number;
+  isAdmin?: boolean;
+  isBanned?: boolean;
 }
 
 interface UserContextType {

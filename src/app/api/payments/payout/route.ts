@@ -70,10 +70,14 @@ export async function POST(request: Request) {
     await connect();
     await ensureDbUser(clerkUser);
 
-    // Atomically verify sufficient balance and deduct BEFORE calling Monime
+    // Atomically verify account is not banned, has sufficient balance, and deduct BEFORE calling Monime
     // Prevents concurrent double-withdrawal race conditions
     const updatedUser = await User.findOneAndUpdate(
-      { clerkId: clerkUser.id, balance: { $gte: amountCheck.amount } },
+      {
+        clerkId: clerkUser.id,
+        isBanned: { $ne: true },
+        balance: { $gte: amountCheck.amount },
+      },
       { $inc: { balance: -amountCheck.amount } },
       { returnDocument: "after" },
     );
@@ -86,6 +90,17 @@ export async function POST(request: Request) {
         return NextResponse.json(
           { success: false, message: "User not found in database" },
           { status: 404 },
+        );
+      }
+      if (existingUser.isBanned) {
+        return NextResponse.json(
+          {
+            success: false,
+            message: existingUser.banReason
+              ? `Account suspended: ${existingUser.banReason}`
+              : "Your account is suspended and cannot withdraw.",
+          },
+          { status: 403 },
         );
       }
       return NextResponse.json(

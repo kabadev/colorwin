@@ -6,7 +6,8 @@ import Image from "next/image";
 import Link from "next/link";
 import React from "react";
 import { Button } from "./ui/button";
-import { Menu } from "lucide-react";
+import { Menu, Shield } from "lucide-react";
+import { useUserContext } from "@/context/userContext";
 import {
   Sheet,
   SheetContent,
@@ -17,6 +18,8 @@ import {
 } from "@/components/ui/sheet";
 
 const Navbar = () => {
+  const { currentUserDetail } = useUserContext();
+
   return (
     <div className="border-b border-white/60 flex items-center justify-between fixed top-0 w-full backdrop-blur-md bg-white/75 shadow-sm h-[60px] md:h-[70px] px-3 md:px-32 z-50">
       <div className="flex items-center">
@@ -59,6 +62,15 @@ const Navbar = () => {
                     </Link>
                   );
                 })}
+                {currentUserDetail?.isAdmin && (
+                  <Link
+                    href="/admin"
+                    className="flex items-center gap-4 px-4 py-3 rounded-xl text-primary bg-primary/10 hover:bg-primary/15 transition-all duration-200 font-semibold"
+                  >
+                    <Shield className="h-5 w-5 text-primary" />
+                    <span>Admin Panel</span>
+                  </Link>
+                )}
               </div>
             </div>
             
