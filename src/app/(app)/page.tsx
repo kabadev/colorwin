@@ -10,11 +10,11 @@ export default function Home() {
       <Hero />
 
       <div className="p-2 sm:p-4 md:px-10 flex items-center justify-between">
-        <div className="relative w-full -mt-16 rounded-2xl bg-white/80 backdrop-blur-md p-4 md:p-6">
+        <div className="relative w-full -mt-16 rounded-2xl bg-white/80 backdrop-blur-md">
           <Result />
 
           <div className="flex items-start gap-6 max-md:flex-col max-md:mt-16">
-            <div className="w-full md:w-[35%] bg-white rounded-xl p-4">
+            <div className="w-full md:w-[35%] bg-white rounded-xl ">
               <BetComponent />
             </div>
 
