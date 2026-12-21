@@ -1,5 +1,5 @@
 import { IconType } from "react-icons";
-import { FaClock, FaMoneyBill } from "react-icons/fa";
+import { FaClock, FaMoneyBill, FaBook, FaFileContract } from "react-icons/fa";
 import { MdHome } from "react-icons/md";
 
 interface SidebarItem {
@@ -33,6 +33,18 @@ const sidebarItems: SidebarItem[] = [
     shortName: "History",
     path: "/transactions",
     icon: FaClock,
+  },
+  {
+    name: "Game Rules",
+    shortName: "Rules",
+    path: "/rules",
+    icon: FaBook,
+  },
+  {
+    name: "Terms & Conditions",
+    shortName: "Terms",
+    path: "/terms",
+    icon: FaFileContract,
   },
 ];
 

@@ -1,9 +1,8 @@
 "use client";
-import CurrencyFormater from "@/components/cwinui/CurrencyFormater";
+
 import { Button } from "@/components/ui/button";
 import { useUserContext } from "@/context/userContext";
 import { ArrowLeft } from "lucide-react";
-import Image from "next/image";
 import Link from "next/link";
 import { useRouter } from "next/navigation";
 import React, { useEffect, useState } from "react";
@@ -12,9 +11,7 @@ const Recharge = () => {
   const router = useRouter();
   const { currentUserDetail } = useUserContext();
   const [amount, setAmount] = useState<number | string>(10);
-  const [mobile, setMobile] = useState<string>("");
   const [error, setError] = useState("");
-  const [mobileEerror, setMobileError] = useState("");
 
   const amounts = [10, 20, 50, 100, 200, 500];
   const [loading, setLoading] = useState(false);
@@ -22,13 +19,10 @@ const Recharge = () => {
   useEffect(() => {
     if (typeof amount === "number" && amount < 10) {
       setError("10 is the minimum amount to recharge");
-    } else if (mobile.length > 0 && !/^\d{8}$/.test(mobile.replace(/-/g, ""))) {
-      setMobileError("Mobile number must be exactly 8 digits.");
     } else {
       setError("");
-      setMobileError("");
     }
-  }, [amount, mobile]);
+  }, [amount]);
 
   const handleInputChange = (value: string) => {
     const numericValue = parseFloat(value.replace(/,/g, ""));
@@ -39,45 +33,13 @@ const Recharge = () => {
     }
   };
 
-  const formatMobile = (value: string) => {
-    // Remove non-numeric characters and ensure a max of 8 digits
-    const cleaned = value.replace(/\D/g, "").slice(0, 8);
-    if (cleaned.length > 5) {
-      return `${cleaned.slice(0, 2)}-${cleaned.slice(2, 5)}-${cleaned.slice(
-        5
-      )}`;
-    } else if (cleaned.length > 2) {
-      return `${cleaned.slice(0, 2)}-${cleaned.slice(2)}`;
-    }
-    return cleaned;
-  };
-
-  const handleMobileChange = (value: string) => {
-    setMobile(formatMobile(value));
-  };
-
   const handleBuy = async () => {
-    let hasError = false;
-
-    // Validate amount
     if (typeof amount !== "number" || amount < 10) {
       setError("10 is the minimum amount to recharge");
-      hasError = true;
-    } else {
-      setError("");
+      return;
     }
 
-    // Validate mobile number
-    if (mobile.length === 0 || !/^\d{8}$/.test(mobile.replace(/-/g, ""))) {
-      setMobileError("Mobile number must be exactly 8 digits.");
-      hasError = true;
-    } else {
-      setMobileError("");
-    }
-
-    // Stop submission if there are errors
-    if (hasError) return;
-
+    setError("");
     setLoading(true);
     try {
       const response = await fetch("/api/payments/payment-code", {
@@ -86,10 +48,10 @@ const Recharge = () => {
           "Content-Type": "application/json",
         },
         body: JSON.stringify({
-          fullName:
-            currentUserDetail?.firstName + " " + currentUserDetail?.lastName,
+          fullName: [currentUserDetail?.firstName, currentUserDetail?.lastName]
+            .filter(Boolean)
+            .join(" "),
           amount: amount,
-          mobile: mobile.replace(/-/g, ""),
         }),
       });
 
@@ -101,6 +63,7 @@ const Recharge = () => {
       }
     } catch (error) {
       console.error("Error creating payment code:", error);
+      setError("Network error. Please try again.");
     } finally {
       setLoading(false);
     }
@@ -125,8 +88,8 @@ const Recharge = () => {
                 SLE {typeof amount === "number" ? amount.toLocaleString() : "0"}
               </h1>
             </div>
-            <div className="bg-background">
-              <p>Enter amount</p>
+            <div className="bg-white">
+              <p className="mb-1 text-sm font-medium">Enter amount</p>
               <div className="border flex items-center gap-2 p-2 h-16 rounded-md">
                 <p className="font-bold text-3xl md:text-5xl text-muted-foreground">
                   Le
@@ -141,17 +104,17 @@ const Recharge = () => {
                   }
                 />
               </div>
-              {error && <span className="text-red-500 text-md">{error}</span>}
+              {error && <span className="text-red-500 text-sm mt-1 block">{error}</span>}
             </div>
-            <div className="space-y-4">
-              <p>Select recharge amount</p>
-              <div className="grid grid-cols-3 gap-4">
+            <div className="space-y-3">
+              <p className="text-sm font-medium">Select recharge amount</p>
+              <div className="grid grid-cols-3 gap-3">
                 {amounts.map((amt) => (
                   <Button
                     key={amt}
                     onClick={() => setAmount(amt)}
-                    variant={"outline"}
-                    className="h-16 text-xl"
+                    variant={amount === amt ? "default" : "outline"}
+                    className="h-14 text-lg font-semibold"
                   >
                     {amt}
                   </Button>
@@ -159,35 +122,13 @@ const Recharge = () => {
               </div>
             </div>
 
-            <div className="bg-background">
-              <p>Enter Mobile Number</p>
-              <div className="flex items-center gap-2 p-2 h-16 border rounded-md">
-                <div className="flex items-center mr-3">
-                  <Image
-                    src={"/slflag.png"}
-                    alt="SlFlag"
-                    width={100}
-                    height={80}
-                    className="h-4 w-6 object-contain"
-                  />
-                  <p className="text-xl font-bold"> +232</p>
-                </div>
-                <input
-                  className="bg-transparent h-full bg-accents outline-none border-none w-full font-bold text-xl"
-                  type="text"
-                  placeholder="78-123-456"
-                  onChange={(e) => handleMobileChange(e.target.value)}
-                  value={mobile}
-                />
-              </div>
-              {mobileEerror && (
-                <span className="text-red-500 text-md">{mobileEerror}</span>
-              )}
-            </div>
-
-            <div className="mt-6 flex items-center justify-end">
-              <Button disabled={!!error || loading} onClick={handleBuy}>
-                {loading ? "Processing..." : "Recharge now"}
+            <div className="pt-2 flex items-center justify-end">
+              <Button
+                className="max-md:w-full h-12 text-base font-bold"
+                disabled={!!error || loading}
+                onClick={handleBuy}
+              >
+                {loading ? "Generating Code..." : "Recharge Now"}
               </Button>
             </div>
           </div>

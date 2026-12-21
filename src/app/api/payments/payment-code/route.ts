@@ -39,16 +39,9 @@ export async function POST(request: Request) {
       );
     }
 
-    const cleanMobile = normalizeSierraLeoneMobile(body?.mobile);
-    if (!cleanMobile) {
-      return NextResponse.json(
-        {
-          success: false,
-          message: "Valid 8-digit Sierra Leone mobile number is required",
-        },
-        { status: 400 },
-      );
-    }
+    const cleanMobile = body?.mobile
+      ? normalizeSierraLeoneMobile(body.mobile) || ""
+      : "";
 
     await connect();
     const dbUser = await ensureDbUser(clerkUser);
@@ -65,7 +58,6 @@ export async function POST(request: Request) {
       dbUser.username ||
       "Color Win User";
 
-    const e164Mobile = toE164SierraLeone(cleanMobile);
     const reference =
       `cw_${dbUser._id.toString().slice(-8)}_${Date.now()}`.slice(0, 64);
     const idempotencyKey = crypto.randomUUID();
@@ -84,13 +76,11 @@ export async function POST(request: Request) {
         name: customerName,
       },
       reference,
-      // authorizedProviders: [...ALLOWED_MOMO_PROVIDERS],
-      // authorizedPhoneNumber: e164Mobile,
       metadata: {
         amount: amountCheck.amount.toString(),
         name: customerName,
         userId: clerkUser.id,
-        mobile: cleanMobile,
+        ...(cleanMobile ? { mobile: cleanMobile } : {}),
       },
     };
 
