@@ -48,12 +48,14 @@ const Hero = () => {
                   Recharge
                 </Button>
               </Link>
-              <Button
-                variant={"outline"}
-                className="bg-transparent text-white max-md:p-2 max-md:text-[12px]"
-              >
-                Read Rules
-              </Button>
+              <Link href="/rules">
+                <Button
+                  variant={"outline"}
+                  className="bg-transparent text-white max-md:p-2 max-md:text-[12px]"
+                >
+                  Read Rules
+                </Button>
+              </Link>
             </div>
           </div>
         </div>
@@ -69,12 +71,14 @@ const Hero = () => {
               Recharge
             </Button>
           </Link> */}
-          <Button
-            variant={"outline"}
-            className="bg-transparent text-white max-md:p-2 max-md:text-[12px]"
-          >
-            Read Rules
-          </Button>
+          <Link href="/rules">
+            <Button
+              variant={"outline"}
+              className="bg-transparent text-white max-md:p-2 max-md:text-[12px]"
+            >
+              Read Rules
+            </Button>
+          </Link>
         </div>
       </div>
     </div>

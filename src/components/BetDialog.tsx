@@ -9,6 +9,7 @@ import {
 } from "@/components/ui/dialog";
 import { Button } from "@/components/ui/button";
 import { Checkbox } from "@/components/ui/checkbox";
+import Link from "next/link";
 import { cn } from "@/lib/utils";
 import { useGameContext } from "@/context/gameContext";
 import { addContract } from "@/actions/gameAction";
@@ -53,7 +54,7 @@ export function BetDialog({
   const { fetchUserDetails } = useUserContext();
   const [amount, setAmount] = React.useState(CONTRACT_AMOUNTS[0]);
   const [quantity, setQuantity] = React.useState(1);
-  const [agreed, setAgreed] = React.useState(false);
+  const [agreed, setAgreed] = React.useState(true);
   const [error, setError] = React.useState<any>(null);
   const [isLoading, setIsLoading] = React.useState(false);
   const [isSubmited, setIsSubmited] = React.useState(false);
@@ -95,8 +96,9 @@ export function BetDialog({
     onClose();
     setIsSubmited(false);
     setError("");
-    setAmount(0);
+    setAmount(CONTRACT_AMOUNTS[0]);
     setQuantity(1);
+    setAgreed(true);
   };
 
   return (
@@ -194,13 +196,17 @@ export function BetDialog({
                   <Checkbox
                     id="agree"
                     checked={agreed}
-                    onCheckedChange={(checked) => setAgreed(checked as boolean)}
+                    onCheckedChange={(checked) => setAgreed(checked === true)}
                   />
                   <label htmlFor="agree" className="text-sm">
-                    I agree{" "}
-                    <Button variant="link" className="p-0 h-auto text-primary">
-                      PRESALE RULE
-                    </Button>
+                    I agree to{" "}
+                    <Link
+                      href="/rules"
+                      onClick={handleClose}
+                      className="text-primary font-semibold underline hover:opacity-80"
+                    >
+                      GAME RULES
+                    </Link>
                   </label>
                 </div>
               </div>
