@@ -1,6 +1,7 @@
 "use server";
 
 import mongoose from "mongoose";
+import { clerkClient } from "@clerk/nextjs/server";
 import { mongooseConnect } from "@/lib/mongoose";
 import { requireAdmin } from "@/lib/adminAuth";
 import User from "@/model/user";
@@ -274,7 +275,7 @@ export async function adminToggleUserAdmin(userId: string, isAdmin: boolean) {
     return { success: false, message: "Invalid user ID" };
   }
 
-  const updated = await User.findByIdAndUpdate(
+  const updated: any = await User.findByIdAndUpdate(
     userId,
     { $set: { isAdmin } },
     { returnDocument: "after" }
@@ -284,10 +285,57 @@ export async function adminToggleUserAdmin(userId: string, isAdmin: boolean) {
     return { success: false, message: "User not found" };
   }
 
+  // Sync role to Clerk user's publicMetadata
+  if (updated.clerkId) {
+    try {
+      const client = await clerkClient();
+      const clerkUser = await client.users.getUser(updated.clerkId);
+      await client.users.updateUserMetadata(updated.clerkId, {
+        publicMetadata: {
+          ...(clerkUser.publicMetadata || {}),
+          role: isAdmin ? "admin" : "user",
+        },
+      });
+    } catch (err) {
+      console.error("Failed to sync Clerk publicMetadata role:", err);
+      return {
+        success: true,
+        message: isAdmin
+          ? "DB admin granted (Clerk metadata sync failed — check CLERK_SECRET_KEY)"
+          : "DB admin revoked (Clerk metadata sync failed)",
+      };
+    }
+  }
+
   return {
     success: true,
-    message: isAdmin ? "Admin role granted" : "Admin role revoked",
+    message: isAdmin
+      ? "Admin role granted & synced to Clerk publicMetadata"
+      : "Admin role revoked & synced to Clerk publicMetadata",
   };
+}
+
+export async function adminPromoteByEmail(emailInput: string) {
+  await requireAdmin();
+  await mongooseConnect();
+
+  const email = (emailInput || "").trim().toLowerCase();
+  if (!email) {
+    return { success: false, message: "Email address is required" };
+  }
+
+  const user: any = await User.findOne({
+    email: new RegExp(`^${escapeRegex(email)}$`, "i"),
+  });
+
+  if (!user) {
+    return {
+      success: false,
+      message: `No user found in database with email "${email}"`,
+    };
+  }
+
+  return adminToggleUserAdmin(user._id.toString(), true);
 }
 
 export async function getAdminTransactions(params: {

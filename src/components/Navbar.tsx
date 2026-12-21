@@ -1,7 +1,7 @@
 "use client";
 
 import sidebarItems from "@/data/menu";
-import { UserButton } from "@clerk/nextjs";
+import { UserButton, useUser } from "@clerk/nextjs";
 import Image from "next/image";
 import Link from "next/link";
 import React from "react";
@@ -19,6 +19,10 @@ import {
 
 const Navbar = () => {
   const { currentUserDetail } = useUserContext();
+  const { user: clerkUser } = useUser();
+  const isAdmin =
+    Boolean(currentUserDetail?.isAdmin) ||
+    (clerkUser?.publicMetadata as any)?.role === "admin";
 
   return (
     <div className="border-b border-white/60 flex items-center justify-between fixed top-0 w-full backdrop-blur-md bg-white/75 shadow-sm h-[60px] md:h-[70px] px-3 md:px-32 z-50">
@@ -62,7 +66,7 @@ const Navbar = () => {
                     </Link>
                   );
                 })}
-                {currentUserDetail?.isAdmin && (
+                {isAdmin && (
                   <Link
                     href="/admin"
                     className="flex items-center gap-4 px-4 py-3 rounded-xl text-primary bg-primary/10 hover:bg-primary/15 transition-all duration-200 font-semibold"
