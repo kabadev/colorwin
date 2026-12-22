@@ -10,7 +10,7 @@ export default async function AdminUserDetailPage({
 }: {
   params: Promise<{ id: string }>;
 }) {
-  const { isAdmin } = await checkIsAdmin();
+  const { isAdmin, email } = await checkIsAdmin();
 
   if (!isAdmin) {
     return (
@@ -63,5 +63,5 @@ export default async function AdminUserDetailPage({
     );
   }
 
-  return <AdminUserDetailClient initialData={detail} />;
+  return <AdminUserDetailClient initialData={detail} adminEmail={email || ""} />;
 }

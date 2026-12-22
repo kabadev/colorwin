@@ -15,11 +15,13 @@ import {
   ChevronRight,
   Gamepad2,
   LayoutDashboard,
+  Menu,
   Search,
   ShieldAlert,
   Trophy,
   Wallet,
 } from "lucide-react";
+import AdminSidebar from "../../../components/AdminSidebar";
 import { Button } from "@/components/ui/button";
 import { Input } from "@/components/ui/input";
 import { Badge } from "@/components/ui/badge";
@@ -54,11 +56,14 @@ const glassCard =
 
 export default function AdminUserDetailClient({
   initialData,
+  adminEmail,
 }: {
   initialData: any;
+  adminEmail: string;
 }) {
   const { toast } = useToast();
   const [detail, setDetail] = useState<any>(initialData);
+  const [mobileMenuOpen, setMobileMenuOpen] = useState(false);
 
   // Transactions tab state
   const [txData, setTxData] = useState({
@@ -190,37 +195,67 @@ export default function AdminUserDetailClient({
     user.email;
 
   return (
-    <main className="min-h-screen w-full p-4 sm:p-8 max-w-6xl mx-auto space-y-6">
-      {/* Top Bar */}
-      <div className="flex items-center justify-between gap-3">
-        <Link href="/admin">
-          <Button
-            variant="outline"
-            className="rounded-xl bg-white/75 border-white/80 gap-2"
+    <div className="flex min-h-screen w-full">
+      <AdminSidebar
+        activeSection="users"
+        adminEmail={adminEmail}
+        mobileMenuOpen={mobileMenuOpen}
+        onCloseMobile={() => setMobileMenuOpen(false)}
+      />
+
+      <div className="flex-1 lg:pl-64 min-w-0">
+        {/* Top Frosted Glass Header */}
+        <header className="sticky top-0 z-20 px-4 sm:px-8 py-4 bg-white/55 backdrop-blur-xl border-b border-white/70 flex items-center justify-between gap-3">
+          <div className="flex items-center gap-3">
+            <Button
+              size="icon"
+              variant="outline"
+              className="lg:hidden rounded-xl bg-white/80 border-white"
+              onClick={() => setMobileMenuOpen(true)}
+            >
+              <Menu className="h-5 w-5" />
+            </Button>
+            <Link href="/admin?section=users">
+              <Button
+                variant="outline"
+                size="sm"
+                className="rounded-xl bg-white/80 border-white gap-1.5"
+              >
+                <ArrowLeft className="h-4 w-4" />
+                Users
+              </Button>
+            </Link>
+            <div className="min-w-0">
+              <h1 className="text-base sm:text-lg font-extrabold text-slate-900 truncate">
+                {displayName}
+              </h1>
+              <p className="text-xs text-slate-500 hidden sm:block truncate">
+                {user.email}
+              </p>
+            </div>
+          </div>
+
+          <Badge
+            variant={
+              fraud.severity === "high"
+                ? "destructive"
+                : fraud.severity === "medium"
+                  ? "outline"
+                  : "secondary"
+            }
+            className={
+              fraud.severity === "medium"
+                ? "bg-amber-100 text-amber-800 border-amber-300"
+                : fraud.severity === "low"
+                  ? "bg-emerald-100 text-emerald-700"
+                  : ""
+            }
           >
-            <ArrowLeft className="h-4 w-4" />
-            Back to Admin Panel
-          </Button>
-        </Link>
-        <Badge
-          variant={
-            fraud.severity === "high"
-              ? "destructive"
-              : fraud.severity === "medium"
-                ? "outline"
-                : "secondary"
-          }
-          className={
-            fraud.severity === "medium"
-              ? "bg-amber-100 text-amber-800 border-amber-300"
-              : fraud.severity === "low"
-                ? "bg-emerald-100 text-emerald-700"
-                : ""
-          }
-        >
-          Risk Score: {fraud.riskScore}/100 ({fraud.severity})
-        </Badge>
-      </div>
+            Risk: {fraud.riskScore}/100 ({fraud.severity})
+          </Badge>
+        </header>
+
+        <main className="w-full p-4 sm:p-8 max-w-6xl mx-auto space-y-6">
 
       {/* User Profile Header Card */}
       <div
@@ -833,6 +868,8 @@ export default function AdminUserDetailClient({
           </TabsContent>
         </Tabs>
       </div>
-    </main>
+        </main>
+      </div>
+    </div>
   );
 }

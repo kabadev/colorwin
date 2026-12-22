@@ -72,28 +72,10 @@ import {
 } from "@/actions/adminActions";
 import { formatAmount, formatDate, formatTime } from "@/lib/utils";
 
-type AdminSection =
-  | "dashboard"
-  | "fraud"
-  | "users"
-  | "transactions"
-  | "games"
-  | "bets"
-  | "settings";
-
-const NAV_ITEMS: {
-  id: AdminSection;
-  label: string;
-  icon: React.ComponentType<{ className?: string }>;
-}[] = [
-  { id: "dashboard", label: "Dashboard", icon: LayoutDashboard },
-  { id: "fraud", label: "Fraud Analysis", icon: ShieldAlert },
-  { id: "users", label: "Users", icon: Users },
-  { id: "transactions", label: "Transactions", icon: Activity },
-  { id: "games", label: "Games", icon: Gamepad2 },
-  { id: "bets", label: "Bets", icon: Coins },
-  { id: "settings", label: "Settings", icon: Settings },
-];
+import AdminSidebar, {
+  ADMIN_NAV_ITEMS,
+  AdminSection,
+} from "./AdminSidebar";
 
 const getColorClass = (color?: string | null) => {
   if (!color) return "bg-slate-400";
@@ -156,9 +138,28 @@ function PaginationBar({
   );
 }
 
-export default function AdminShell({ adminEmail }: { adminEmail: string }) {
+export default function AdminShell({
+  adminEmail,
+  initialSection,
+}: {
+  adminEmail: string;
+  initialSection?: string;
+}) {
   const { toast } = useToast();
-  const [activeSection, setActiveSection] = useState<AdminSection>("dashboard");
+  const validSections = new Set<AdminSection>([
+    "dashboard",
+    "fraud",
+    "users",
+    "transactions",
+    "games",
+    "bets",
+    "settings",
+  ]);
+  const [activeSection, setActiveSection] = useState<AdminSection>(
+    initialSection && validSections.has(initialSection as AdminSection)
+      ? (initialSection as AdminSection)
+      : "dashboard"
+  );
   const [mobileMenuOpen, setMobileMenuOpen] = useState(false);
 
   // Overview state
@@ -519,119 +520,16 @@ export default function AdminShell({ adminEmail }: { adminEmail: string }) {
   const glassCard =
     "rounded-3xl bg-white/70 backdrop-blur-2xl border border-white/80 shadow-[0_8px_32px_rgba(99,102,241,0.08)]";
 
-  const SidebarContent = (
-    <div className="flex h-full flex-col justify-between p-4">
-      <div className="space-y-6">
-        <div className="flex items-center justify-between px-2 pt-1">
-          <Link href="/" className="flex items-center gap-2.5">
-            <div className="h-10 w-10 rounded-2xl bg-gradient-to-br from-violet-600 to-fuchsia-600 p-1.5 shadow-[0_0_20px_rgba(139,92,246,0.45)] flex items-center justify-center">
-              <Image
-                src="/cwinlogo1.png"
-                alt="Color Win"
-                width={32}
-                height={32}
-                className="object-contain"
-              />
-            </div>
-            <div>
-              <p className="font-extrabold text-base tracking-tight text-slate-900">
-                Color Win
-              </p>
-              <p className="text-[10px] font-semibold uppercase tracking-widest text-violet-600">
-                Admin Studio
-              </p>
-            </div>
-          </Link>
-          <Button
-            size="icon"
-            variant="ghost"
-            className="lg:hidden rounded-xl"
-            onClick={() => setMobileMenuOpen(false)}
-          >
-            <X className="h-5 w-5" />
-          </Button>
-        </div>
-
-        <nav className="space-y-1.5">
-          {NAV_ITEMS.map((item) => {
-            const Icon = item.icon;
-            const isActive = activeSection === item.id;
-            return (
-              <button
-                key={item.id}
-                onClick={() => {
-                  setActiveSection(item.id);
-                  setMobileMenuOpen(false);
-                }}
-                className={`w-full flex items-center justify-between px-3.5 py-2.5 rounded-2xl text-sm font-medium transition-all ${
-                  isActive
-                    ? "bg-gradient-to-r from-violet-600 to-fuchsia-600 text-white shadow-[0_8px_24px_rgba(139,92,246,0.38)]"
-                    : "text-slate-600 hover:text-slate-900 hover:bg-white/75"
-                }`}
-              >
-                <span className="flex items-center gap-3">
-                  <Icon className="h-4 w-4 shrink-0" />
-                  <span>{item.label}</span>
-                </span>
-                {item.id === "fraud" && fraud.summary.high > 0 && (
-                  <span
-                    className={`text-[10px] font-bold px-2 py-0.5 rounded-full ${
-                      isActive
-                        ? "bg-white/25 text-white"
-                        : "bg-red-100 text-red-600"
-                    }`}
-                  >
-                    {fraud.summary.high}
-                  </span>
-                )}
-              </button>
-            );
-          })}
-        </nav>
-      </div>
-
-      <div className="space-y-3 pt-4 border-t border-white/60">
-        <Link href="/">
-          <Button
-            variant="outline"
-            className="w-full justify-start gap-2 rounded-2xl bg-white/70 border-white/80 text-slate-700 hover:text-slate-900"
-          >
-            <ArrowLeft className="h-4 w-4" />
-            Back to Player App
-          </Button>
-        </Link>
-        <div className="rounded-2xl bg-white/60 p-3 flex items-center gap-2.5">
-          <UserButton />
-          <div className="min-w-0">
-            <p className="text-xs font-semibold text-slate-900 truncate">
-              Administrator
-            </p>
-            <p className="text-[11px] text-slate-500 truncate">{adminEmail}</p>
-          </div>
-        </div>
-      </div>
-    </div>
-  );
-
   return (
     <div className="flex min-h-screen w-full">
-      {/* Desktop Frosted Glass Sidebar */}
-      <aside className="hidden lg:block fixed left-0 top-0 bottom-0 w-64 bg-white/65 backdrop-blur-2xl border-r border-white/80 shadow-[4px_0_30px_rgba(99,102,241,0.06)] z-30">
-        {SidebarContent}
-      </aside>
-
-      {/* Mobile Slide-Over Sidebar */}
-      {mobileMenuOpen && (
-        <div className="fixed inset-0 z-50 lg:hidden flex">
-          <div
-            className="fixed inset-0 bg-slate-900/30 backdrop-blur-sm"
-            onClick={() => setMobileMenuOpen(false)}
-          />
-          <aside className="relative w-72 max-w-[85vw] h-full bg-white/90 backdrop-blur-2xl border-r border-white shadow-2xl z-10">
-            {SidebarContent}
-          </aside>
-        </div>
-      )}
+      <AdminSidebar
+        activeSection={activeSection}
+        adminEmail={adminEmail}
+        highRiskCount={fraud.summary.high}
+        mobileMenuOpen={mobileMenuOpen}
+        onCloseMobile={() => setMobileMenuOpen(false)}
+        onSelectSection={setActiveSection}
+      />
 
       {/* Main Content Area */}
       <div className="flex-1 lg:pl-64 min-w-0">
@@ -648,10 +546,10 @@ export default function AdminShell({ adminEmail }: { adminEmail: string }) {
             </Button>
             <div>
               <h1 className="text-lg sm:text-xl font-extrabold text-slate-900 capitalize">
-                {NAV_ITEMS.find((n) => n.id === activeSection)?.label}
+                {ADMIN_NAV_ITEMS.find((n) => n.id === activeSection)?.label}
               </h1>
               <p className="text-xs text-slate-500 hidden sm:block">
-                Real-time controls, financial telemetry & fraud intelligence
+                Real-time controls, financial telemetry &amp; fraud intelligence
               </p>
             </div>
           </div>
@@ -663,12 +561,12 @@ export default function AdminShell({ adminEmail }: { adminEmail: string }) {
               className="rounded-xl bg-white/75 border-white/80 gap-1.5"
               onClick={() => setReserveOpen(true)}
             >
-              <Wallet className="h-4 w-4 text-violet-600" />
+              <Wallet className="h-4 w-4 text-primary" />
               <span className="hidden sm:inline">Reserve</span>
             </Button>
             <Button
               size="sm"
-              className="rounded-xl bg-gradient-to-r from-violet-600 to-fuchsia-600 text-white shadow-[0_4px_16px_rgba(139,92,246,0.35)] gap-1.5"
+              className="rounded-xl bg-primary hover:bg-primary/90 text-white gap-1.5"
               onClick={handleRefreshAll}
             >
               <RefreshCw className="h-3.5 w-3.5" />
@@ -889,7 +787,7 @@ export default function AdminShell({ adminEmail }: { adminEmail: string }) {
                     <Button
                       type="submit"
                       disabled={promoteSaving}
-                      className="rounded-xl bg-gradient-to-r from-violet-600 to-fuchsia-600 text-white shrink-0 gap-1.5"
+                      className="rounded-xl bg-primary hover:bg-primary/90 text-white shrink-0 gap-1.5"
                     >
                       <UserPlus className="h-4 w-4" />
                       {promoteSaving ? "Adding..." : "Add Admin"}
@@ -1752,7 +1650,7 @@ export default function AdminShell({ adminEmail }: { adminEmail: string }) {
                   <Button
                     type="submit"
                     disabled={promoteSaving}
-                    className="w-full rounded-xl bg-gradient-to-r from-violet-600 to-fuchsia-600 text-white shadow-[0_6px_20px_rgba(139,92,246,0.35)]"
+                    className="w-full rounded-xl bg-primary hover:bg-primary/90 text-white"
                   >
                     {promoteSaving ? "Promoting..." : "Grant Admin Role"}
                   </Button>
@@ -1853,7 +1751,7 @@ export default function AdminShell({ adminEmail }: { adminEmail: string }) {
                   <Button
                     type="submit"
                     disabled={feeSaving}
-                    className="rounded-xl bg-gradient-to-r from-violet-600 to-fuchsia-600 text-white shadow-[0_6px_20px_rgba(139,92,246,0.35)]"
+                    className="rounded-xl bg-primary hover:bg-primary/90 text-white"
                   >
                     {feeSaving ? "Saving..." : "Save Fee Settings"}
                   </Button>
@@ -1935,7 +1833,7 @@ export default function AdminShell({ adminEmail }: { adminEmail: string }) {
               className="rounded-xl"
             />
             <Button
-              className="w-full rounded-xl bg-gradient-to-r from-violet-600 to-fuchsia-600 text-white"
+              className="w-full rounded-xl bg-primary hover:bg-primary/90 text-white"
               disabled={reserveSaving || !reserveAmount}
               onClick={handleSaveReserve}
             >

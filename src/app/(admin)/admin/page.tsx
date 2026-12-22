@@ -4,8 +4,13 @@ import { Button } from "@/components/ui/button";
 import { checkIsAdmin } from "@/lib/adminAuth";
 import AdminShell from "./components/AdminShell";
 
-export default async function AdminPage() {
+export default async function AdminPage({
+  searchParams,
+}: {
+  searchParams: Promise<{ section?: string }>;
+}) {
   const { isAdmin, email } = await checkIsAdmin();
+  const resolvedParams = await searchParams;
 
   if (!isAdmin) {
     return (
@@ -31,5 +36,10 @@ export default async function AdminPage() {
     );
   }
 
-  return <AdminShell adminEmail={email || ""} />;
+  return (
+    <AdminShell
+      adminEmail={email || ""}
+      initialSection={resolvedParams?.section}
+    />
+  );
 }
