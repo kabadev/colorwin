@@ -120,24 +120,33 @@ export async function getAdminOverview() {
     totalStaked,
     totalFees,
     betFeePercent: settings.betFeePercent,
+    payinFeePercent: settings.payinFeePercent,
     payoutFeePercent: settings.payoutFeePercent,
   };
 }
 
 export async function adminUpdatePlatformSettings(input: {
   betFeePercent: number;
+  payinFeePercent: number;
   payoutFeePercent: number;
 }) {
   await requireAdmin();
   await mongooseConnect();
 
   const betFee = Math.round(Number(input.betFeePercent) * 100) / 100;
+  const payinFee = Math.round(Number(input.payinFeePercent) * 100) / 100;
   const payoutFee = Math.round(Number(input.payoutFeePercent) * 100) / 100;
 
   if (!Number.isFinite(betFee) || betFee < 0 || betFee > 50) {
     return {
       success: false,
       message: "Bet fee must be between 0% and 50%",
+    };
+  }
+  if (!Number.isFinite(payinFee) || payinFee < 0 || payinFee > 50) {
+    return {
+      success: false,
+      message: "Payin fee must be between 0% and 50%",
     };
   }
   if (!Number.isFinite(payoutFee) || payoutFee < 0 || payoutFee > 50) {
@@ -152,6 +161,7 @@ export async function adminUpdatePlatformSettings(input: {
     {
       $set: {
         betFeePercent: betFee,
+        payinFeePercent: payinFee,
         payoutFeePercent: payoutFee,
       },
     },
@@ -161,8 +171,9 @@ export async function adminUpdatePlatformSettings(input: {
   return {
     success: true,
     betFeePercent: updated.betFeePercent,
+    payinFeePercent: updated.payinFeePercent,
     payoutFeePercent: updated.payoutFeePercent,
-    message: `Fees updated: Bet ${updated.betFeePercent}%, Payout ${updated.payoutFeePercent}%`,
+    message: `Fees updated: Bet ${updated.betFeePercent}%, Payin ${updated.payinFeePercent}%, Payout ${updated.payoutFeePercent}%`,
   };
 }
 

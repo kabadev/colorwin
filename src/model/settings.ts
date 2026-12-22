@@ -4,6 +4,7 @@ import { mongooseConnect } from "@/lib/mongoose";
 export interface IPlatformSettings {
   key: string;
   betFeePercent: number;
+  payinFeePercent: number;
   payoutFeePercent: number;
 }
 
@@ -18,6 +19,12 @@ const platformSettingsSchema = new mongoose.Schema(
     betFeePercent: {
       type: Number,
       default: 10,
+      min: 0,
+      max: 50,
+    },
+    payinFeePercent: {
+      type: Number,
+      default: 1.5,
       min: 0,
       max: 50,
     },
@@ -37,6 +44,7 @@ const PlatformSettings =
 
 export async function getPlatformSettings(): Promise<{
   betFeePercent: number;
+  payinFeePercent: number;
   payoutFeePercent: number;
 }> {
   await mongooseConnect();
@@ -46,6 +54,7 @@ export async function getPlatformSettings(): Promise<{
       doc = await PlatformSettings.create({
         key: "platform",
         betFeePercent: 10,
+        payinFeePercent: 1.5,
         payoutFeePercent: 2,
       });
     } catch {
@@ -55,6 +64,8 @@ export async function getPlatformSettings(): Promise<{
   return {
     betFeePercent:
       typeof doc?.betFeePercent === "number" ? doc.betFeePercent : 10,
+    payinFeePercent:
+      typeof doc?.payinFeePercent === "number" ? doc.payinFeePercent : 1.5,
     payoutFeePercent:
       typeof doc?.payoutFeePercent === "number" ? doc.payoutFeePercent : 2,
   };

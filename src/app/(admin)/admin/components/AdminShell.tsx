@@ -178,6 +178,7 @@ export default function AdminShell({ adminEmail }: { adminEmail: string }) {
 
   // Fee settings state
   const [betFeeInput, setBetFeeInput] = useState("10");
+  const [payinFeeInput, setPayinFeeInput] = useState("1.5");
   const [payoutFeeInput, setPayoutFeeInput] = useState("2");
   const [feeSaving, setFeeSaving] = useState(false);
 
@@ -295,6 +296,9 @@ export default function AdminShell({ adminEmail }: { adminEmail: string }) {
       setOverview(data);
       if (typeof data?.betFeePercent === "number") {
         setBetFeeInput(String(data.betFeePercent));
+      }
+      if (typeof data?.payinFeePercent === "number") {
+        setPayinFeeInput(String(data.payinFeePercent));
       }
       if (typeof data?.payoutFeePercent === "number") {
         setPayoutFeeInput(String(data.payoutFeePercent));
@@ -479,6 +483,7 @@ export default function AdminShell({ adminEmail }: { adminEmail: string }) {
     try {
       const res = await adminUpdatePlatformSettings({
         betFeePercent: Number(betFeeInput),
+        payinFeePercent: Number(payinFeeInput),
         payoutFeePercent: Number(payoutFeeInput),
       });
       if (res.success) {
@@ -1239,16 +1244,20 @@ export default function AdminShell({ adminEmail }: { adminEmail: string }) {
                               >
                                 Balance
                               </Button>
-                              <Button
-                                size="sm"
-                                variant="outline"
-                                className="rounded-xl text-xs"
-                                onClick={() =>
-                                  handleAdminToggle(u._id, Boolean(u.isAdmin))
+                              <Select
+                                value={u.isAdmin ? "admin" : "user"}
+                                onValueChange={(role) =>
+                                  handleAdminToggle(u._id, role !== "admin")
                                 }
                               >
-                                {u.isAdmin ? "Revoke Admin" : "Make Admin"}
-                              </Button>
+                                <SelectTrigger className="h-8 w-[105px] rounded-xl text-xs bg-white/80">
+                                  <SelectValue />
+                                </SelectTrigger>
+                                <SelectContent>
+                                  <SelectItem value="user">Role: User</SelectItem>
+                                  <SelectItem value="admin">Role: Admin</SelectItem>
+                                </SelectContent>
+                              </Select>
                               <Button
                                 size="sm"
                                 variant={u.isBanned ? "secondary" : "destructive"}
@@ -1812,16 +1821,16 @@ export default function AdminShell({ adminEmail }: { adminEmail: string }) {
                   </div>
                   <div>
                     <h3 className="font-bold text-slate-900">
-                      Fee Configuration (Bet &amp; Payout)
+                      Fee Configuration (Bet, Payin &amp; Payout)
                     </h3>
                     <p className="text-xs text-slate-500">
-                      Changes take effect immediately on all new bets and withdrawal payouts.
+                      Changes take effect immediately on all new bets, USSD recharges, and withdrawal payouts.
                     </p>
                   </div>
                 </div>
                 <form
                   onSubmit={handleSaveFees}
-                  className="grid grid-cols-1 sm:grid-cols-3 gap-4 items-end"
+                  className="grid grid-cols-1 sm:grid-cols-2 lg:grid-cols-4 gap-4 items-end"
                 >
                   <div className="space-y-1.5">
                     <label className="text-xs font-semibold text-slate-600">
@@ -1840,7 +1849,22 @@ export default function AdminShell({ adminEmail }: { adminEmail: string }) {
                   </div>
                   <div className="space-y-1.5">
                     <label className="text-xs font-semibold text-slate-600">
-                      Payout Processing Fee (%)
+                      Payin / Recharge Fee (%)
+                    </label>
+                    <Input
+                      type="number"
+                      min="0"
+                      max="50"
+                      step="0.1"
+                      value={payinFeeInput}
+                      onChange={(e) => setPayinFeeInput(e.target.value)}
+                      className="rounded-xl bg-white/80 border-white"
+                      required
+                    />
+                  </div>
+                  <div className="space-y-1.5">
+                    <label className="text-xs font-semibold text-slate-600">
+                      Payout / Withdraw Fee (%)
                     </label>
                     <Input
                       type="number"
@@ -1884,7 +1908,8 @@ export default function AdminShell({ adminEmail }: { adminEmail: string }) {
                   <div className="rounded-2xl bg-white/75 p-4">
                     <p className="text-xs text-slate-500">Active Fee Rates</p>
                     <p className="font-bold text-slate-900 mt-1">
-                      Bet {overview?.betFeePercent ?? 10}% • Payout{" "}
+                      Bet {overview?.betFeePercent ?? 10}% • Payin{" "}
+                      {overview?.payinFeePercent ?? 1.5}% • Payout{" "}
                       {overview?.payoutFeePercent ?? 2}%
                     </p>
                   </div>

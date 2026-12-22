@@ -2,6 +2,8 @@
 
 import { Button } from "@/components/ui/button";
 import { useUserContext } from "@/context/userContext";
+import { getPublicFeeSettings } from "@/actions/userActions";
+import { formatAmount } from "@/lib/utils";
 import { ArrowLeft } from "lucide-react";
 import Link from "next/link";
 import { useRouter } from "next/navigation";
@@ -15,6 +17,22 @@ const Recharge = () => {
 
   const amounts = [10, 20, 50, 100, 200, 500];
   const [loading, setLoading] = useState(false);
+  const [payinFeePercent, setPayinFeePercent] = useState<number>(1.5);
+
+  useEffect(() => {
+    getPublicFeeSettings().then((s) => {
+      if (typeof s?.payinFeePercent === "number") {
+        setPayinFeePercent(s.payinFeePercent);
+      }
+    });
+  }, []);
+
+  const numericAmount =
+    typeof amount === "number" && Number.isFinite(amount) ? amount : 0;
+  const calculatedFee =
+    Math.round(numericAmount * (payinFeePercent / 100) * 100) / 100;
+  const totalPayable =
+    Math.round((numericAmount + calculatedFee) * 100) / 100;
 
   useEffect(() => {
     if (typeof amount === "number" && amount < 10) {
@@ -121,6 +139,29 @@ const Recharge = () => {
                 ))}
               </div>
             </div>
+
+            {numericAmount > 0 && payinFeePercent > 0 && (
+              <div className="rounded-xl bg-gray-100 p-4 space-y-2 text-sm">
+                <div className="flex items-center justify-between text-gray-600">
+                  <span>Wallet Credit</span>
+                  <span className="font-semibold text-gray-900">
+                    {formatAmount(numericAmount)}
+                  </span>
+                </div>
+                <div className="flex items-center justify-between text-gray-600">
+                  <span>Monime Processing Fee ({payinFeePercent}%)</span>
+                  <span className="font-semibold text-amber-700">
+                    + {formatAmount(calculatedFee)}
+                  </span>
+                </div>
+                <div className="flex items-center justify-between border-t border-gray-200 pt-2">
+                  <span className="font-bold text-gray-900">Total to Pay</span>
+                  <span className="text-lg font-extrabold text-primary">
+                    {formatAmount(totalPayable)}
+                  </span>
+                </div>
+              </div>
+            )}
 
             <div className="pt-2 flex items-center justify-end">
               <Button

@@ -220,7 +220,7 @@ export async function getPublicFeeSettings() {
     return await getPlatformSettings();
   } catch (error) {
     console.error("Error fetching fee settings:", error);
-    return { betFeePercent: 10, payoutFeePercent: 2 };
+    return { betFeePercent: 10, payinFeePercent: 1.5, payoutFeePercent: 2 };
   }
 }
 

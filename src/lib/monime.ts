@@ -323,7 +323,8 @@ export async function creditCompletedPaymentCode(
     );
   }
 
-  const amountSLE = Math.round(amountObj.value) / 100;
+  const paidAmountSLE = Math.round(amountObj.value) / 100;
+  const metaCredit = Number(paymentCode.metadata?.amount);
   const clerkId = paymentCode.metadata?.userId;
   const mobile =
     paymentCode.metadata?.mobile || paymentCode.authorizedPhoneNumber || "";
@@ -332,6 +333,11 @@ export async function creditCompletedPaymentCode(
 
   // First, check if we already have a Transaction for this externalId
   let existingTx = await Transaction.findOne({ externalId: paymentCode.id });
+
+  const fallbackCreditSLE =
+    Number.isFinite(metaCredit) && metaCredit > 0 && metaCredit <= paidAmountSLE
+      ? Math.round(metaCredit * 100) / 100
+      : paidAmountSLE;
 
   if (!existingTx) {
     if (!clerkId) {
@@ -347,7 +353,12 @@ export async function creditCompletedPaymentCode(
         userId: dbUser._id,
         externalId: paymentCode.id,
         type: "recharge",
-        amount: amountSLE,
+        amount: fallbackCreditSLE,
+        fee: Math.max(
+          0,
+          Math.round((paidAmountSLE - fallbackCreditSLE) * 100) / 100,
+        ),
+        netAmount: fallbackCreditSLE,
         mobile,
         status: "pending",
         credited: false,
@@ -366,6 +377,14 @@ export async function creditCompletedPaymentCode(
     throw new Error("Failed to locate or create recharge transaction");
   }
 
+  // Credit the wallet amount (never more than what Monime confirmed was paid)
+  const txCredit =
+    typeof existingTx.netAmount === "number" && existingTx.netAmount > 0
+      ? existingTx.netAmount
+      : existingTx.amount;
+  const creditAmountSLE =
+    txCredit > 0 && txCredit <= paidAmountSLE ? txCredit : paidAmountSLE;
+
   // Atomically claim the credit so it can ONLY ever happen once
   const claimed = await Transaction.findOneAndUpdate(
     { _id: existingTx._id, credited: { $ne: true } },
@@ -373,11 +392,12 @@ export async function creditCompletedPaymentCode(
       $set: {
         status: "completed",
         credited: true,
-        amount: amountSLE,
+        amount: creditAmountSLE,
+        netAmount: creditAmountSLE,
         ...(webhookEventId ? { webhookEventId } : {}),
       },
     },
-    { new: true },
+    { returnDocument: "after" },
   );
 
   if (!claimed) {
@@ -392,12 +412,12 @@ export async function creditCompletedPaymentCode(
   await User.updateOne(
     { _id: claimed.userId },
     {
-      $inc: { balance: amountSLE },
+      $inc: { balance: creditAmountSLE },
       $set: { lastpaymentId: paymentCode.id },
     },
   );
 
-  return { credited: true, alreadyCredited: false, amount: amountSLE };
+  return { credited: true, alreadyCredited: false, amount: creditAmountSLE };
 }
 
 /**

@@ -5,6 +5,7 @@ import { connect } from "@/lib/db";
 import { ensureDbUser } from "@/lib/ensureUser";
 import User from "@/model/user";
 import Transaction from "@/model/transaction";
+import { getPlatformSettings } from "@/model/settings";
 import {
   ALLOWED_MOMO_PROVIDERS,
   MAX_RECHARGE_AMOUNT,
@@ -58,18 +59,26 @@ export async function POST(request: Request) {
       dbUser.username ||
       "Color Win User";
 
+    const { payinFeePercent } = await getPlatformSettings();
+    const walletCreditAmount = amountCheck.amount;
+    const processingFee =
+      Math.round(walletCreditAmount * (payinFeePercent / 100) * 100) / 100;
+    const totalPayable =
+      Math.round((walletCreditAmount + processingFee) * 100) / 100;
+
     const reference =
       `cw_${dbUser._id.toString().slice(-8)}_${Date.now()}`.slice(0, 64);
     const idempotencyKey = crypto.randomUUID();
 
     // Monime caph.2025-08-23 Payment Code creation payload
+    // Charges walletCreditAmount + payinFee so user receives full walletCreditAmount
     const monimePayload = {
       name: "Color Win Recharge",
       mode: "one_time",
       enable: true,
       amount: {
         currency: "SLE",
-        value: Math.round(amountCheck.amount * 100),
+        value: Math.round(totalPayable * 100),
       },
       duration: "10m",
       customer: {
@@ -77,7 +86,10 @@ export async function POST(request: Request) {
       },
       reference,
       metadata: {
-        amount: amountCheck.amount.toString(),
+        amount: walletCreditAmount.toString(),
+        fee: processingFee.toString(),
+        feePercent: payinFeePercent.toString(),
+        totalPayable: totalPayable.toString(),
         name: customerName,
         userId: clerkUser.id,
         ...(cleanMobile ? { mobile: cleanMobile } : {}),
@@ -104,7 +116,9 @@ export async function POST(request: Request) {
       userId: dbUser._id,
       externalId: paymentCode.id,
       type: "recharge",
-      amount: amountCheck.amount,
+      amount: walletCreditAmount,
+      fee: processingFee,
+      netAmount: walletCreditAmount,
       mobile: cleanMobile,
       status: paymentCode.status || "pending",
       credited: false,
