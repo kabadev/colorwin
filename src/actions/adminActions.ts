@@ -863,3 +863,366 @@ export async function getAdminFraudAnalysis(params: {
     totalPages,
   };
 }
+
+export async function getAdminUserDetail(userId: string) {
+  await requireAdmin();
+  await mongooseConnect();
+
+  if (!mongoose.Types.ObjectId.isValid(userId)) {
+    return null;
+  }
+
+  const user: any = await User.findById(userId).lean();
+  if (!user) {
+    return null;
+  }
+
+  const [betStats, txStats, sharedMobilesAgg] = await Promise.all([
+    Bet.aggregate([
+      { $match: { userId: user.clerkId } },
+      {
+        $group: {
+          _id: null,
+          totalPlayed: { $sum: 1 },
+          settledBets: { $sum: { $cond: ["$isSelectable", 1, 0] } },
+          totalWins: {
+            $sum: {
+              $cond: [{ $and: ["$isSelectable", "$isWin"] }, 1, 0],
+            },
+          },
+          totalLosses: {
+            $sum: {
+              $cond: [
+                { $and: ["$isSelectable", { $eq: ["$isWin", false] }] },
+                1,
+                0,
+              ],
+            },
+          },
+          totalPending: {
+            $sum: { $cond: [{ $eq: ["$isSelectable", false] }, 1, 0] },
+          },
+          totalStaked: { $sum: { $ifNull: ["$initAmount", 0] } },
+          totalFees: { $sum: { $ifNull: ["$fee", 0] } },
+        },
+      },
+    ]),
+    Transaction.aggregate([
+      { $match: { userId: user._id } },
+      {
+        $group: {
+          _id: null,
+          totalTransactions: { $sum: 1 },
+          totalRecharged: {
+            $sum: {
+              $cond: [
+                {
+                  $and: [
+                    { $eq: ["$type", "recharge"] },
+                    { $eq: ["$status", "completed"] },
+                  ],
+                },
+                "$amount",
+                0,
+              ],
+            },
+          },
+          rechargeCount: {
+            $sum: {
+              $cond: [
+                {
+                  $and: [
+                    { $eq: ["$type", "recharge"] },
+                    { $eq: ["$status", "completed"] },
+                  ],
+                },
+                1,
+                0,
+              ],
+            },
+          },
+          totalWithdrawn: {
+            $sum: {
+              $cond: [
+                {
+                  $and: [
+                    { $eq: ["$type", "withdraw"] },
+                    { $in: ["$status", ["completed", "pending", "processing"]] },
+                  ],
+                },
+                "$amount",
+                0,
+              ],
+            },
+          },
+          withdrawCount: {
+            $sum: {
+              $cond: [
+                {
+                  $and: [
+                    { $eq: ["$type", "withdraw"] },
+                    { $eq: ["$status", "completed"] },
+                  ],
+                },
+                1,
+                0,
+              ],
+            },
+          },
+          failedWithdrawals: {
+            $sum: {
+              $cond: [
+                {
+                  $and: [
+                    { $eq: ["$type", "withdraw"] },
+                    { $eq: ["$status", "failed"] },
+                  ],
+                },
+                1,
+                0,
+              ],
+            },
+          },
+          withdrawMobiles: {
+            $addToSet: {
+              $cond: [
+                { $and: [{ $eq: ["$type", "withdraw"] }, { $ne: ["$mobile", ""] }] },
+                "$mobile",
+                "$$REMOVE",
+              ],
+            },
+          },
+        },
+      },
+    ]),
+    Transaction.aggregate([
+      { $match: { type: "withdraw", mobile: { $nin: ["", null] } } },
+      { $group: { _id: "$mobile", users: { $addToSet: "$userId" } } },
+      { $match: { "users.1": { $exists: true } } },
+    ]),
+  ]);
+
+  const b: any = betStats?.[0] || {
+    totalPlayed: 0,
+    settledBets: 0,
+    totalWins: 0,
+    totalLosses: 0,
+    totalPending: 0,
+    totalStaked: 0,
+    totalFees: 0,
+  };
+  const t: any = txStats?.[0] || {
+    totalTransactions: 0,
+    totalRecharged: 0,
+    rechargeCount: 0,
+    totalWithdrawn: 0,
+    withdrawCount: 0,
+    failedWithdrawals: 0,
+    withdrawMobiles: [],
+  };
+
+  const sharedSet = new Set(sharedMobilesAgg.map((m: any) => m._id));
+  const sharedMobiles = (t.withdrawMobiles || []).filter((m: string) =>
+    sharedSet.has(m)
+  );
+  const winRate =
+    b.settledBets > 0 ? Math.round((b.totalWins / b.settledBets) * 100) : 0;
+
+  let riskScore = 0;
+  const flags: string[] = [];
+  if (b.settledBets >= 5 && winRate >= 75) {
+    riskScore += 35;
+    flags.push(`Unusually high win rate (${winRate}% over ${b.settledBets} bets)`);
+  }
+  if (
+    t.totalRecharged >= 50 &&
+    t.totalWithdrawn >= t.totalRecharged * 0.8 &&
+    b.totalStaked < t.totalRecharged * 0.2
+  ) {
+    riskScore += 35;
+    flags.push("Rapid cashout with minimal gameplay");
+  }
+  if (t.failedWithdrawals >= 3) {
+    riskScore += 25;
+    flags.push(`${t.failedWithdrawals} failed withdrawal attempts`);
+  }
+  if (sharedMobiles.length > 0) {
+    riskScore += 40;
+    flags.push(`Shared payout mobile (${sharedMobiles.join(", ")})`);
+  }
+  if (t.totalWithdrawn >= 2000 || (user.balance || 0) >= 5000) {
+    riskScore += 15;
+    flags.push("High-value account activity");
+  }
+  riskScore = Math.min(100, riskScore);
+  const severity: "high" | "medium" | "low" =
+    riskScore >= 70 ? "high" : riskScore >= 40 ? "medium" : "low";
+
+  return JSON.parse(
+    JSON.stringify({
+      user,
+      gameStats: {
+        totalPlayed: b.totalPlayed || 0,
+        totalWins: b.totalWins || 0,
+        totalLosses: b.totalLosses || 0,
+        totalPending: b.totalPending || 0,
+        winRate,
+        totalStaked: Math.round((b.totalStaked || 0) * 100) / 100,
+        totalFees: Math.round((b.totalFees || 0) * 100) / 100,
+      },
+      txStats: {
+        totalTransactions: t.totalTransactions || 0,
+        totalRecharged: Math.round((t.totalRecharged || 0) * 100) / 100,
+        rechargeCount: t.rechargeCount || 0,
+        totalWithdrawn: Math.round((t.totalWithdrawn || 0) * 100) / 100,
+        withdrawCount: t.withdrawCount || 0,
+        failedWithdrawals: t.failedWithdrawals || 0,
+        netDeposit:
+          Math.round(((t.totalRecharged || 0) - (t.totalWithdrawn || 0)) * 100) /
+          100,
+      },
+      fraud: {
+        riskScore,
+        severity,
+        flags,
+        sharedMobiles,
+      },
+    })
+  );
+}
+
+export async function getAdminUserTransactions(
+  userId: string,
+  params: {
+    page?: number;
+    pageSize?: number;
+    search?: string;
+    type?: "all" | "recharge" | "withdraw";
+    status?:
+      | "all"
+      | "pending"
+      | "processing"
+      | "completed"
+      | "failed"
+      | "expired"
+      | "cancelled";
+    sortBy?: "createdAt" | "amount";
+    sortDir?: "asc" | "desc";
+  }
+) {
+  await requireAdmin();
+  await mongooseConnect();
+
+  if (!mongoose.Types.ObjectId.isValid(userId)) {
+    return { items: [], total: 0, page: 1, pageSize: 10, totalPages: 1 };
+  }
+
+  const { page, pageSize } = safePagination(params.page, params.pageSize);
+  const filter: Record<string, any> = {
+    userId: new mongoose.Types.ObjectId(userId),
+  };
+
+  if (params.type && params.type !== "all") {
+    filter.type = params.type;
+  }
+  if (params.status && params.status !== "all") {
+    filter.status = params.status;
+  }
+  if (params.search?.trim()) {
+    const regex = new RegExp(escapeRegex(params.search.trim()), "i");
+    filter.$or = [
+      { externalId: regex },
+      { mobile: regex },
+      { transactionReference: regex },
+      { failureReason: regex },
+    ];
+  }
+
+  const sortField = params.sortBy === "amount" ? "amount" : "createdAt";
+  const sortOrder = params.sortDir === "asc" ? 1 : -1;
+
+  const [total, items] = await Promise.all([
+    Transaction.countDocuments(filter),
+    Transaction.find(filter)
+      .sort({ [sortField]: sortOrder, _id: -1 })
+      .skip((page - 1) * pageSize)
+      .limit(pageSize)
+      .lean(),
+  ]);
+
+  return JSON.parse(
+    JSON.stringify({
+      items,
+      total,
+      page,
+      pageSize,
+      totalPages: Math.max(1, Math.ceil(total / pageSize)),
+    })
+  );
+}
+
+export async function getAdminUserBets(
+  clerkId: string,
+  params: {
+    page?: number;
+    pageSize?: number;
+    search?: string;
+    outcome?: "all" | "win" | "loss" | "pending";
+    betType?: "all" | "color" | "number";
+    sortBy?: "createdAt" | "initAmount";
+    sortDir?: "asc" | "desc";
+  }
+) {
+  await requireAdmin();
+  await mongooseConnect();
+
+  if (!clerkId) {
+    return { items: [], total: 0, page: 1, pageSize: 10, totalPages: 1 };
+  }
+
+  const { page, pageSize } = safePagination(params.page, params.pageSize);
+  const filter: Record<string, any> = { userId: clerkId };
+
+  if (params.outcome === "win") {
+    filter.isSelectable = true;
+    filter.isWin = true;
+  } else if (params.outcome === "loss") {
+    filter.isSelectable = true;
+    filter.isWin = false;
+  } else if (params.outcome === "pending") {
+    filter.isSelectable = false;
+  }
+
+  if (params.betType === "color") {
+    filter.isColor = true;
+  } else if (params.betType === "number") {
+    filter.isColor = false;
+  }
+
+  if (params.search?.trim()) {
+    const regex = new RegExp(escapeRegex(params.search.trim()), "i");
+    filter.selected = regex;
+  }
+
+  const sortField = params.sortBy === "initAmount" ? "initAmount" : "createdAt";
+  const sortOrder = params.sortDir === "asc" ? 1 : -1;
+
+  const [total, items] = await Promise.all([
+    Bet.countDocuments(filter),
+    Bet.find(filter)
+      .sort({ [sortField]: sortOrder, _id: -1 })
+      .skip((page - 1) * pageSize)
+      .limit(pageSize)
+      .lean(),
+  ]);
+
+  return JSON.parse(
+    JSON.stringify({
+      items,
+      total,
+      page,
+      pageSize,
+      totalPages: Math.max(1, Math.ceil(total / pageSize)),
+    })
+  );
+}

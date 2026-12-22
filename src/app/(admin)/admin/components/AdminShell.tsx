@@ -992,9 +992,12 @@ export default function AdminShell({ adminEmail }: { adminEmail: string }) {
                       fraud.items.map((item) => (
                         <TableRow key={item.userId}>
                           <TableCell>
-                            <p className="font-semibold text-sm text-slate-900">
+                            <Link
+                              href={`/admin/users/${item.userId}`}
+                              className="font-semibold text-sm text-violet-700 hover:underline"
+                            >
                               {item.email}
-                            </p>
+                            </Link>
                             <p className="text-xs text-slate-500">
                               Bal: {formatAmount(item.balance)}
                               {item.isBanned ? " • SUSPENDED" : ""}
@@ -1172,9 +1175,12 @@ export default function AdminShell({ adminEmail }: { adminEmail: string }) {
                       usersData.items.map((u) => (
                         <TableRow key={u._id}>
                           <TableCell>
-                            <p className="font-semibold text-sm text-slate-900">
+                            <Link
+                              href={`/admin/users/${u._id}`}
+                              className="font-semibold text-sm text-violet-700 hover:underline"
+                            >
                               {u.email}
-                            </p>
+                            </Link>
                             <p className="text-xs text-slate-500">
                               {u.username || u.firstName || "—"} •{" "}
                               <span className="font-mono">{u.clerkId}</span>
@@ -1202,6 +1208,15 @@ export default function AdminShell({ adminEmail }: { adminEmail: string }) {
                           </TableCell>
                           <TableCell className="text-right">
                             <div className="flex items-center justify-end gap-1.5 flex-wrap">
+                              <Link href={`/admin/users/${u._id}`}>
+                                <Button
+                                  size="sm"
+                                  variant="outline"
+                                  className="rounded-xl text-xs"
+                                >
+                                  View
+                                </Button>
+                              </Link>
                               <Select
                                 value={u.isAdmin ? "admin" : "user"}
                                 onValueChange={(role) =>

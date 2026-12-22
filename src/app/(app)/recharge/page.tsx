@@ -31,8 +31,7 @@ const Recharge = () => {
     typeof amount === "number" && Number.isFinite(amount) ? amount : 0;
   const calculatedFee =
     Math.round(numericAmount * (payinFeePercent / 100) * 100) / 100;
-  const totalPayable =
-    Math.round((numericAmount + calculatedFee) * 100) / 100;
+  const totalPayable = Math.round((numericAmount + calculatedFee) * 100) / 100;
 
   useEffect(() => {
     if (typeof amount === "number" && amount < 10) {
@@ -122,7 +121,9 @@ const Recharge = () => {
                   }
                 />
               </div>
-              {error && <span className="text-red-500 text-sm mt-1 block">{error}</span>}
+              {error && (
+                <span className="text-red-500 text-sm mt-1 block">{error}</span>
+              )}
             </div>
             <div className="space-y-3">
               <p className="text-sm font-medium">Select recharge amount</p>
@@ -149,7 +150,7 @@ const Recharge = () => {
                   </span>
                 </div>
                 <div className="flex items-center justify-between text-gray-600">
-                  <span>Monime Processing Fee ({payinFeePercent}%)</span>
+                  <span>Processing Fee ({payinFeePercent}%)</span>
                   <span className="font-semibold text-amber-700">
                     + {formatAmount(calculatedFee)}
                   </span>
