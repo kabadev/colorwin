@@ -36,7 +36,16 @@ const transactionSchema = new mongoose.Schema(
     },
     status: {
       type: String,
-      enum: ["pending", "processing", "completed", "failed", "expired", "cancelled"],
+      enum: [
+        "awaiting_approval",
+        "pending",
+        "processing",
+        "completed",
+        "failed",
+        "rejected",
+        "expired",
+        "cancelled",
+      ],
       default: "completed",
     },
     credited: {

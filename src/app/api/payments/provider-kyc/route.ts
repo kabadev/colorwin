@@ -1,5 +1,6 @@
 import { NextResponse } from "next/server";
 import { auth } from "@clerk/nextjs/server";
+import { checkRateLimit } from "@/lib/rateLimit";
 import {
   ALLOWED_MOMO_PROVIDERS,
   MomoProvider,
@@ -15,6 +16,17 @@ export async function GET(request: Request) {
       return NextResponse.json(
         { success: false, message: "Unauthorized" },
         { status: 401 },
+      );
+    }
+
+    const rl = checkRateLimit(`kyc:${userId}`, 15, 60_000);
+    if (!rl.allowed) {
+      return NextResponse.json(
+        {
+          success: false,
+          message: `Too many verification requests. Please wait ${rl.retryAfterSeconds}s.`,
+        },
+        { status: 429 },
       );
     }
 

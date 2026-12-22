@@ -3,6 +3,7 @@ import { NextResponse } from "next/server";
 import { currentUser } from "@clerk/nextjs/server";
 import { connect } from "@/lib/db";
 import { ensureDbUser } from "@/lib/ensureUser";
+import { checkRateLimit } from "@/lib/rateLimit";
 import User from "@/model/user";
 import Transaction from "@/model/transaction";
 import { getPlatformSettings } from "@/model/settings";
@@ -24,6 +25,17 @@ export async function POST(request: Request) {
       return NextResponse.json(
         { success: false, message: "Unauthorized" },
         { status: 401 },
+      );
+    }
+
+    const rl = checkRateLimit(`payin:${clerkUser.id}`, 5, 60_000);
+    if (!rl.allowed) {
+      return NextResponse.json(
+        {
+          success: false,
+          message: `Too many recharge requests. Please wait ${rl.retryAfterSeconds}s.`,
+        },
+        { status: 429 },
       );
     }
 

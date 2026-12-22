@@ -3,6 +3,7 @@ import { NextResponse } from "next/server";
 import { currentUser } from "@clerk/nextjs/server";
 import { connect } from "@/lib/db";
 import { ensureDbUser } from "@/lib/ensureUser";
+import { checkRateLimit } from "@/lib/rateLimit";
 import User from "@/model/user";
 import Transaction from "@/model/transaction";
 import { getPlatformSettings } from "@/model/settings";
@@ -12,6 +13,7 @@ import {
   MIN_WITHDRAW_AMOUNT,
   MomoProvider,
   MonimePayout,
+  fetchMonimeProviderKyc,
   monimeFetch,
   normalizeSierraLeoneMobile,
   toE164SierraLeone,
@@ -29,6 +31,18 @@ export async function POST(request: Request) {
       return NextResponse.json(
         { success: false, message: "Unauthorized" },
         { status: 401 },
+      );
+    }
+
+    // 1. Per-user API rate limit (max 3 withdrawal requests/minute)
+    const rl = checkRateLimit(`payout:${clerkUser.id}`, 3, 60_000);
+    if (!rl.allowed) {
+      return NextResponse.json(
+        {
+          success: false,
+          message: `Too many withdrawal attempts. Please wait ${rl.retryAfterSeconds}s.`,
+        },
+        { status: 429 },
       );
     }
 
@@ -68,14 +82,56 @@ export async function POST(request: Request) {
       );
     }
 
-    await connect();
-    await ensureDbUser(clerkUser);
+    const e164Mobile = toE164SierraLeone(cleanMobile);
 
-    // Load configurable payout processing fee (default 2%)
-    const { payoutFeePercent } = await getPlatformSettings();
+    // 2. Server-side Provider KYC enforcement (cannot be bypassed via curl/API)
+    let kycHolderName = "";
+    try {
+      let kyc;
+      try {
+        kyc = await fetchMonimeProviderKyc(provider, e164Mobile);
+      } catch {
+        kyc = await fetchMonimeProviderKyc(provider, `0${cleanMobile}`);
+      }
+      kycHolderName =
+        kyc.account?.holderName?.trim() || kyc.account?.name?.trim() || "";
+    } catch {
+      return NextResponse.json(
+        {
+          success: false,
+          message:
+            "Mobile money account could not be verified with the selected provider. Please check the number and provider.",
+        },
+        { status: 400 },
+      );
+    }
+
+    await connect();
+    const dbUser = await ensureDbUser(clerkUser);
+    if (!dbUser) {
+      return NextResponse.json(
+        { success: false, message: "User not found in database" },
+        { status: 404 },
+      );
+    }
+
+    if (dbUser.isBanned) {
+      return NextResponse.json(
+        {
+          success: false,
+          message: dbUser.banReason
+            ? `Account suspended: ${dbUser.banReason}`
+            : "Your account is suspended and cannot withdraw.",
+        },
+        { status: 403 },
+      );
+    }
+
+    // 3. Load configurable withdrawal policy & fees
+    const settings = await getPlatformSettings();
     const grossAmount = amountCheck.amount;
     const processingFee =
-      Math.round(grossAmount * (payoutFeePercent / 100) * 100) / 100;
+      Math.round(grossAmount * (settings.payoutFeePercent / 100) * 100) / 100;
     const netPayoutAmount =
       Math.round((grossAmount - processingFee) * 100) / 100;
 
@@ -83,14 +139,78 @@ export async function POST(request: Request) {
       return NextResponse.json(
         {
           success: false,
-          message: "Withdrawal amount after processing fee must be at least 1 SLE",
+          message:
+            "Withdrawal amount after processing fee must be at least 1 SLE",
         },
         { status: 400 },
       );
     }
 
-    // Atomically verify account is not banned, has sufficient balance, and deduct BEFORE calling Monime
-    // Prevents concurrent double-withdrawal race conditions
+    // 4. Withdrawal Cooldown Check
+    if (settings.withdrawCooldownMinutes > 0) {
+      const cooldownCutoff = new Date(
+        Date.now() - settings.withdrawCooldownMinutes * 60_000,
+      );
+      const recentTx: any = await Transaction.findOne({
+        userId: dbUser._id,
+        type: "withdraw",
+        status: { $nin: ["failed", "rejected", "cancelled"] },
+        createdAt: { $gte: cooldownCutoff },
+      })
+        .sort({ createdAt: -1 })
+        .lean();
+
+      if (recentTx) {
+        const waitMin = Math.max(
+          1,
+          Math.ceil(
+            (new Date(recentTx.createdAt).getTime() +
+              settings.withdrawCooldownMinutes * 60_000 -
+              Date.now()) /
+              60_000,
+          ),
+        );
+        return NextResponse.json(
+          {
+            success: false,
+            message: `Please wait ${waitMin} minute(s) before making another withdrawal.`,
+          },
+          { status: 429 },
+        );
+      }
+    }
+
+    // 5. Daily Withdrawal Cap Check (rolling 24h)
+    const dayAgo = new Date(Date.now() - 24 * 60 * 60 * 1000);
+    const dailyAgg = await Transaction.aggregate([
+      {
+        $match: {
+          userId: dbUser._id,
+          type: "withdraw",
+          status: {
+            $in: ["completed", "pending", "processing", "awaiting_approval"],
+          },
+          createdAt: { $gte: dayAgo },
+        },
+      },
+      { $group: { _id: null, total: { $sum: "$amount" } } },
+    ]);
+    const withdrawnLast24h = Number(dailyAgg?.[0]?.total || 0);
+    if (withdrawnLast24h + grossAmount > settings.dailyWithdrawLimit) {
+      const remaining = Math.max(
+        0,
+        Math.round((settings.dailyWithdrawLimit - withdrawnLast24h) * 100) / 100,
+      );
+      return NextResponse.json(
+        {
+          success: false,
+          message: `Daily withdrawal limit is SLE ${settings.dailyWithdrawLimit.toLocaleString()}. Remaining today: SLE ${remaining.toLocaleString()}.`,
+        },
+        { status: 400 },
+      );
+    }
+
+    // 6. Atomically verify account is not banned, has sufficient balance, and deduct BEFORE calling Monime
     const updatedUser = await User.findOneAndUpdate(
       {
         clerkId: clerkUser.id,
@@ -102,39 +222,20 @@ export async function POST(request: Request) {
     );
 
     if (!updatedUser) {
-      const existingUser = (await User.findOne({
-        clerkId: clerkUser.id,
-      }).lean()) as any;
-      if (!existingUser) {
-        return NextResponse.json(
-          { success: false, message: "User not found in database" },
-          { status: 404 },
-        );
-      }
-      if (existingUser.isBanned) {
-        return NextResponse.json(
-          {
-            success: false,
-            message: existingUser.banReason
-              ? `Account suspended: ${existingUser.banReason}`
-              : "Your account is suspended and cannot withdraw.",
-          },
-          { status: 403 },
-        );
-      }
       return NextResponse.json(
         {
           success: false,
-          message: `Insufficient balance. Your balance is ${existingUser.balance} SLE.`,
+          message: `Insufficient balance. Your balance is ${dbUser.balance} SLE.`,
         },
         { status: 400 },
       );
     }
 
     deductedUserId = updatedUser._id.toString();
-    deductedAmount = amountCheck.amount;
+    deductedAmount = grossAmount;
 
     const fullName =
+      kycHolderName ||
       [updatedUser.firstName, updatedUser.lastName]
         .filter(Boolean)
         .join(" ")
@@ -143,7 +244,35 @@ export async function POST(request: Request) {
       updatedUser.username ||
       "Color Win User";
 
-    // Create pending transaction record first
+    // 7. High-Value Withdrawal Admin Approval Queue
+    const requiresApproval =
+      settings.withdrawApprovalThreshold > 0 &&
+      grossAmount > settings.withdrawApprovalThreshold;
+
+    if (requiresApproval) {
+      const approvalTx = await Transaction.create({
+        userId: updatedUser._id,
+        type: "withdraw",
+        amount: grossAmount,
+        fee: processingFee,
+        netAmount: netPayoutAmount,
+        mobile: cleanMobile,
+        provider,
+        status: "awaiting_approval",
+        refunded: false,
+      });
+
+      deductedUserId = null; // Held cleanly until admin approves or rejects (refunds)
+
+      return NextResponse.json({
+        success: true,
+        requiresApproval: true,
+        transactionId: approvalTx._id.toString(),
+        message: `Withdrawals above SLE ${settings.withdrawApprovalThreshold.toLocaleString()} require admin approval. Your request is queued.`,
+      });
+    }
+
+    // 8. Create pending transaction record first
     const tx = await Transaction.create({
       userId: updatedUser._id,
       type: "withdraw",
@@ -157,7 +286,6 @@ export async function POST(request: Request) {
     });
     pendingTxId = tx._id.toString();
 
-    const e164Mobile = toE164SierraLeone(cleanMobile);
     const idempotencyKey = crypto.randomUUID();
 
     // Monime caph.2025-08-23 Payout creation payload (sends netAmount after processing fee)
@@ -174,7 +302,7 @@ export async function POST(request: Request) {
       metadata: {
         amount: grossAmount.toString(),
         fee: processingFee.toString(),
-        feePercent: payoutFeePercent.toString(),
+        feePercent: settings.payoutFeePercent.toString(),
         netAmount: netPayoutAmount.toString(),
         name: fullName,
         userId: clerkUser.id,
@@ -202,7 +330,6 @@ export async function POST(request: Request) {
       throw new Error("Invalid payout response from Monime");
     }
 
-    // Link Monime payout ID and status to our transaction record
     await Transaction.updateOne(
       { _id: tx._id },
       {
@@ -213,18 +340,17 @@ export async function POST(request: Request) {
       },
     );
 
-    // Balance is now committed; async failures will be refunded via `payout.failed` webhook
     deductedUserId = null;
 
     return NextResponse.json({
       success: true,
+      requiresApproval: false,
       payout,
-      paymentCode: payout, // Keep backward compatibility with existing frontend callers
+      paymentCode: payout,
     });
   } catch (error: any) {
     console.error("Error processing withdrawal:", error);
 
-    // Refund user balance if we deducted it and the Monime API call failed synchronously
     if (deductedUserId && deductedAmount > 0) {
       try {
         await connect();
@@ -239,7 +365,8 @@ export async function POST(request: Request) {
               $set: {
                 status: "failed",
                 refunded: true,
-                failureReason: error?.message || "Monime payout request failed",
+                failureReason:
+                  error?.message || "Monime payout request failed",
               },
             },
           );

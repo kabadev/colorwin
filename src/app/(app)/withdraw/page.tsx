@@ -195,8 +195,11 @@ const Withdraw = () => {
       const data = await response.json();
       if (response.ok) {
         toast({
-          title: "Withdrawal Requested",
-          description: `SLE ${amount} has been successfully withdrawn.`,
+          title: data.requiresApproval
+            ? "Withdrawal Pending Approval"
+            : "Withdrawal Requested",
+          description:
+            data.message || `SLE ${amount} has been successfully requested.`,
         });
         await fetchUserDetails();
         router.push("/transactions");

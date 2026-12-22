@@ -71,6 +71,32 @@ export async function getGameResult() {
   }
 }
 
+function payoutForDigit(
+  bet: { isColor: boolean; selected: string; amount: number },
+  digit: number,
+): number {
+  const sel = (bet.selected || "").toLowerCase();
+  if (bet.isColor) {
+    if (sel === "violet") {
+      return digit === 0 || digit === 5 ? bet.amount * 4.5 : 0;
+    }
+    if (sel === "red") {
+      if (digit === 1 || digit === 3 || digit === 7 || digit === 9) {
+        return bet.amount * 2;
+      }
+      return digit === 5 ? bet.amount * 1.5 : 0;
+    }
+    if (sel === "green") {
+      if (digit === 2 || digit === 4 || digit === 6 || digit === 8) {
+        return bet.amount * 2;
+      }
+      return digit === 0 ? bet.amount * 1.5 : 0;
+    }
+    return 0;
+  }
+  return parseInt(sel, 10) === digit ? bet.amount * 10 : 0;
+}
+
 export async function addContract(contractData: {
   gameId: string;
   isColor: boolean;
@@ -96,17 +122,20 @@ export async function addContract(contractData: {
       return { success: false, message: "Missing or invalid required fields" };
     }
 
-    // Strict amount validation (prevents NaN, Infinity, negative, or absurd bets)
+    const settings = await getPlatformSettings();
+    const maxAllowedBet = Math.min(MAX_BET_AMOUNT, settings.maxBetAmount || 500);
+
+    // Strict amount validation (prevents NaN, Infinity, negative, or oversized bets)
     const numericAmount = Number(amount);
     if (
       !Number.isFinite(numericAmount) ||
       isNaN(numericAmount) ||
       numericAmount < MIN_BET_AMOUNT ||
-      numericAmount > MAX_BET_AMOUNT
+      numericAmount > maxAllowedBet
     ) {
       return {
         success: false,
-        message: `Bet amount must be between ${MIN_BET_AMOUNT} and ${MAX_BET_AMOUNT} SLE`,
+        message: `Bet amount must be between ${MIN_BET_AMOUNT} and ${maxAllowedBet} SLE`,
       };
     }
 
@@ -148,17 +177,33 @@ export async function addContract(contractData: {
       };
     }
 
-    const { betFeePercent } = await getPlatformSettings();
     const initAmount = Math.round(numericAmount * 100) / 100;
-    const fee = Math.round(initAmount * (betFeePercent / 100) * 100) / 100;
+    const fee =
+      Math.round(initAmount * (settings.betFeePercent / 100) * 100) / 100;
     const netAmount = Math.round((initAmount - fee) * 100) / 100;
 
-    const multiplier = isColor
-      ? normalizedSelected === "violet"
-        ? 4.5
-        : 2
-      : 10;
-    const potentialPayout = netAmount * multiplier;
+    // Compute worst-case combined payout exposure across ALL bets in this round (digits 0-9)
+    const existingRoundBets: any[] = await Bet.find({ gameId })
+      .select("isColor selected amount")
+      .lean();
+
+    const candidateBet = {
+      isColor,
+      selected: normalizedSelected,
+      amount: netAmount,
+    };
+
+    let worstCaseExposure = 0;
+    for (let digit = 0; digit <= 9; digit++) {
+      let digitPayout = payoutForDigit(candidateBet, digit);
+      for (const b of existingRoundBets) {
+        digitPayout += payoutForDigit(b, digit);
+      }
+      if (digitPayout > worstCaseExposure) {
+        worstCaseExposure = digitPayout;
+      }
+    }
+    worstCaseExposure = Math.round(worstCaseExposure * 100) / 100;
 
     // Atomically check and deduct user balance (prevents concurrent double-spend and blocks banned accounts)
     const updatedUser = await User.findOneAndUpdate(
@@ -190,11 +235,11 @@ export async function addContract(contractData: {
     deductedClerkId = currentUserData.id;
     deductedInitAmount = initAmount;
 
-    // Atomically verify system reserve can cover potential payout and credit the fee
+    // Atomically verify system reserve can cover worst-case combined round payout and credit the fee
     const updatedReserve = await Reserve.findOneAndUpdate(
-      { balance: { $gte: potentialPayout } },
+      { balance: { $gte: worstCaseExposure } },
       { $inc: { balance: fee } },
-      { new: true },
+      { returnDocument: "after" },
     );
 
     if (!updatedReserve) {

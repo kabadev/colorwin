@@ -1,5 +1,6 @@
 "use server";
 
+import crypto from "crypto";
 import mongoose from "mongoose";
 import { clerkClient } from "@clerk/nextjs/server";
 import { mongooseConnect } from "@/lib/mongoose";
@@ -10,6 +11,33 @@ import Bet from "@/model/bet";
 import Transaction from "@/model/transaction";
 import Reserve from "@/model/Reserve";
 import PlatformSettings, { getPlatformSettings } from "@/model/settings";
+import AdminAuditLog from "@/model/auditLog";
+import {
+  MonimePayout,
+  monimeFetch,
+  toE164SierraLeone,
+} from "@/lib/monime";
+
+async function logAdminAction(
+  admin: { clerkId: string | null; email: string | null },
+  action: string,
+  targetType: string,
+  targetId: string,
+  details: string
+) {
+  try {
+    await AdminAuditLog.create({
+      adminClerkId: admin.clerkId || "unknown",
+      adminEmail: admin.email || "unknown",
+      action,
+      targetType,
+      targetId,
+      details,
+    });
+  } catch (err) {
+    console.error("Failed to write AdminAuditLog:", err);
+  }
+}
 
 function escapeRegex(str: string): string {
   return str.replace(/[.*+?^${}()|[\]\\]/g, "\\$&");
@@ -38,6 +66,7 @@ export async function getAdminOverview() {
     betStakeAgg,
     usersBalanceAgg,
     settings,
+    pendingApprovalsCount,
   ] = await Promise.all([
     User.countDocuments(),
     User.countDocuments({ isBanned: true }),
@@ -76,6 +105,10 @@ export async function getAdminOverview() {
       },
     ]),
     getPlatformSettings(),
+    Transaction.countDocuments({
+      type: "withdraw",
+      status: "awaiting_approval",
+    }),
   ]);
 
   const rechargeStat = txStats.find((t: any) => t._id === "recharge") || {
@@ -122,6 +155,11 @@ export async function getAdminOverview() {
     betFeePercent: settings.betFeePercent,
     payinFeePercent: settings.payinFeePercent,
     payoutFeePercent: settings.payoutFeePercent,
+    maxBetAmount: settings.maxBetAmount,
+    dailyWithdrawLimit: settings.dailyWithdrawLimit,
+    withdrawCooldownMinutes: settings.withdrawCooldownMinutes,
+    withdrawApprovalThreshold: settings.withdrawApprovalThreshold,
+    pendingApprovalsCount,
   };
 }
 
@@ -129,8 +167,12 @@ export async function adminUpdatePlatformSettings(input: {
   betFeePercent: number;
   payinFeePercent: number;
   payoutFeePercent: number;
+  maxBetAmount?: number;
+  dailyWithdrawLimit?: number;
+  withdrawCooldownMinutes?: number;
+  withdrawApprovalThreshold?: number;
 }) {
-  await requireAdmin();
+  const admin = await requireAdmin();
   await mongooseConnect();
 
   const betFee = Math.round(Number(input.betFeePercent) * 100) / 100;
@@ -138,42 +180,68 @@ export async function adminUpdatePlatformSettings(input: {
   const payoutFee = Math.round(Number(input.payoutFeePercent) * 100) / 100;
 
   if (!Number.isFinite(betFee) || betFee < 0 || betFee > 50) {
-    return {
-      success: false,
-      message: "Bet fee must be between 0% and 50%",
-    };
+    return { success: false, message: "Bet fee must be between 0% and 50%" };
   }
   if (!Number.isFinite(payinFee) || payinFee < 0 || payinFee > 50) {
-    return {
-      success: false,
-      message: "Payin fee must be between 0% and 50%",
-    };
+    return { success: false, message: "Payin fee must be between 0% and 50%" };
   }
   if (!Number.isFinite(payoutFee) || payoutFee < 0 || payoutFee > 50) {
-    return {
-      success: false,
-      message: "Payout fee must be between 0% and 50%",
-    };
+    return { success: false, message: "Payout fee must be between 0% and 50%" };
+  }
+
+  const updateFields: Record<string, number> = {
+    betFeePercent: betFee,
+    payinFeePercent: payinFee,
+    payoutFeePercent: payoutFee,
+  };
+
+  if (input.maxBetAmount !== undefined) {
+    const v = Math.round(Number(input.maxBetAmount) * 100) / 100;
+    if (!Number.isFinite(v) || v < 1 || v > 100000) {
+      return { success: false, message: "Max bet must be between 1 and 100,000 SLE" };
+    }
+    updateFields.maxBetAmount = v;
+  }
+  if (input.dailyWithdrawLimit !== undefined) {
+    const v = Math.round(Number(input.dailyWithdrawLimit) * 100) / 100;
+    if (!Number.isFinite(v) || v < 10 || v > 1000000) {
+      return { success: false, message: "Daily withdraw limit must be 10 - 1,000,000 SLE" };
+    }
+    updateFields.dailyWithdrawLimit = v;
+  }
+  if (input.withdrawCooldownMinutes !== undefined) {
+    const v = Math.floor(Number(input.withdrawCooldownMinutes));
+    if (!Number.isFinite(v) || v < 0 || v > 1440) {
+      return { success: false, message: "Cooldown must be 0 - 1440 minutes" };
+    }
+    updateFields.withdrawCooldownMinutes = v;
+  }
+  if (input.withdrawApprovalThreshold !== undefined) {
+    const v = Math.round(Number(input.withdrawApprovalThreshold) * 100) / 100;
+    if (!Number.isFinite(v) || v < 0 || v > 1000000) {
+      return { success: false, message: "Approval threshold must be 0 - 1,000,000 SLE" };
+    }
+    updateFields.withdrawApprovalThreshold = v;
   }
 
   const updated: any = await PlatformSettings.findOneAndUpdate(
     { key: "platform" },
-    {
-      $set: {
-        betFeePercent: betFee,
-        payinFeePercent: payinFee,
-        payoutFeePercent: payoutFee,
-      },
-    },
+    { $set: updateFields },
     { upsert: true, returnDocument: "after" }
   ).lean();
 
+  await logAdminAction(
+    admin,
+    "settings_updated",
+    "platform_settings",
+    "platform",
+    `Bet=${updated.betFeePercent}%, Payin=${updated.payinFeePercent}%, Payout=${updated.payoutFeePercent}%, MaxBet=${updated.maxBetAmount}, DailyCap=${updated.dailyWithdrawLimit}, Cooldown=${updated.withdrawCooldownMinutes}m, ApprovalThreshold=${updated.withdrawApprovalThreshold}`
+  );
+
   return {
     success: true,
-    betFeePercent: updated.betFeePercent,
-    payinFeePercent: updated.payinFeePercent,
-    payoutFeePercent: updated.payoutFeePercent,
-    message: `Fees updated: Bet ${updated.betFeePercent}%, Payin ${updated.payinFeePercent}%, Payout ${updated.payoutFeePercent}%`,
+    settings: updated,
+    message: "Platform policy & fee settings saved",
   };
 }
 
@@ -181,7 +249,7 @@ export async function adminAdjustReserve(
   mode: "add" | "deduct" | "set",
   rawAmount: number
 ) {
-  await requireAdmin();
+  const admin = await requireAdmin();
   await mongooseConnect();
 
   const amount = Math.round(Number(rawAmount) * 100) / 100;
@@ -194,6 +262,7 @@ export async function adminAdjustReserve(
     reserve = await Reserve.create({ balance: 0, type: "system-reserve" });
   }
 
+  const prev = reserve.balance;
   if (mode === "set") {
     reserve.balance = amount;
   } else if (mode === "add") {
@@ -206,6 +275,14 @@ export async function adminAdjustReserve(
   }
 
   await reserve.save();
+  await logAdminAction(
+    admin,
+    "reserve_adjusted",
+    "reserve",
+    reserve._id.toString(),
+    `${mode.toUpperCase()} SLE ${amount} (${prev} -> ${reserve.balance})`
+  );
+
   return {
     success: true,
     balance: reserve.balance,
@@ -277,14 +354,14 @@ export async function adminToggleUserBan(
   isBanned: boolean,
   banReason: string = ""
 ) {
-  await requireAdmin();
+  const admin = await requireAdmin();
   await mongooseConnect();
 
   if (!mongoose.Types.ObjectId.isValid(userId)) {
     return { success: false, message: "Invalid user ID" };
   }
 
-  const updated = await User.findByIdAndUpdate(
+  const updated: any = await User.findByIdAndUpdate(
     userId,
     {
       $set: {
@@ -299,6 +376,14 @@ export async function adminToggleUserBan(
     return { success: false, message: "User not found" };
   }
 
+  await logAdminAction(
+    admin,
+    isBanned ? "user_banned" : "user_unbanned",
+    "user",
+    userId,
+    `${updated.email}${isBanned && banReason ? ` — ${banReason}` : ""}`
+  );
+
   return {
     success: true,
     message: isBanned ? "User suspended" : "User unsuspended",
@@ -306,7 +391,7 @@ export async function adminToggleUserBan(
 }
 
 export async function adminToggleUserAdmin(userId: string, isAdmin: boolean) {
-  await requireAdmin();
+  const admin = await requireAdmin();
   await mongooseConnect();
 
   if (!mongoose.Types.ObjectId.isValid(userId)) {
@@ -322,6 +407,14 @@ export async function adminToggleUserAdmin(userId: string, isAdmin: boolean) {
   if (!updated) {
     return { success: false, message: "User not found" };
   }
+
+  await logAdminAction(
+    admin,
+    isAdmin ? "admin_granted" : "admin_revoked",
+    "user",
+    userId,
+    `${updated.email}`
+  );
 
   // Sync role to Clerk user's publicMetadata
   if (updated.clerkId) {
@@ -381,7 +474,16 @@ export async function getAdminTransactions(params: {
   pageSize?: number;
   search?: string;
   type?: "all" | "recharge" | "withdraw";
-  status?: "all" | "pending" | "processing" | "completed" | "failed" | "expired" | "cancelled";
+  status?:
+    | "all"
+    | "awaiting_approval"
+    | "pending"
+    | "processing"
+    | "completed"
+    | "failed"
+    | "rejected"
+    | "expired"
+    | "cancelled";
   sortBy?: "createdAt" | "amount";
   sortDir?: "asc" | "desc";
 }) {
@@ -1211,6 +1313,210 @@ export async function getAdminUserBets(
     Bet.countDocuments(filter),
     Bet.find(filter)
       .sort({ [sortField]: sortOrder, _id: -1 })
+      .skip((page - 1) * pageSize)
+      .limit(pageSize)
+      .lean(),
+  ]);
+
+  return JSON.parse(
+    JSON.stringify({
+      items,
+      total,
+      page,
+      pageSize,
+      totalPages: Math.max(1, Math.ceil(total / pageSize)),
+    })
+  );
+}
+
+export async function adminApproveWithdrawal(txId: string) {
+  const admin = await requireAdmin();
+  await mongooseConnect();
+
+  if (!mongoose.Types.ObjectId.isValid(txId)) {
+    return { success: false, message: "Invalid transaction ID" };
+  }
+
+  // Atomically claim the awaiting_approval transaction so it cannot be approved twice
+  const tx: any = await Transaction.findOneAndUpdate(
+    {
+      _id: txId,
+      type: "withdraw",
+      status: "awaiting_approval",
+    },
+    { $set: { status: "pending" } },
+    { returnDocument: "after" }
+  );
+
+  if (!tx) {
+    return {
+      success: false,
+      message: "Withdrawal is not awaiting approval or was already processed",
+    };
+  }
+
+  try {
+    const dbUser: any = await User.findById(tx.userId).lean();
+    const netAmount =
+      typeof tx.netAmount === "number" && tx.netAmount > 0
+        ? tx.netAmount
+        : Math.max(0, Math.round((tx.amount - (tx.fee || 0)) * 100) / 100);
+
+    const monimePayload: Record<string, unknown> = {
+      amount: {
+        currency: "SLE",
+        value: Math.round(netAmount * 100),
+      },
+      destination: {
+        type: "momo",
+        providerId: tx.provider || "m17",
+        phoneNumber: toE164SierraLeone(tx.mobile),
+      },
+      metadata: {
+        amount: tx.amount.toString(),
+        fee: (tx.fee || 0).toString(),
+        netAmount: netAmount.toString(),
+        userId: dbUser?.clerkId || "",
+        mobile: tx.mobile || "",
+        provider: tx.provider || "",
+        transactionId: tx._id.toString(),
+        approvedBy: admin.email || "",
+      },
+    };
+
+    if (process.env.MONIME_FINANCIAL_ACCOUNT_ID) {
+      monimePayload.source = {
+        financialAccountId: process.env.MONIME_FINANCIAL_ACCOUNT_ID,
+      };
+    }
+
+    const data = await monimeFetch<MonimePayout>("/payouts", {
+      method: "POST",
+      body: monimePayload,
+      idempotencyKey: crypto.randomUUID(),
+      keyType: "payout",
+    });
+
+    const payout = data.result;
+    if (!payout?.id) {
+      throw new Error("Invalid payout response from Monime");
+    }
+
+    await Transaction.updateOne(
+      { _id: tx._id },
+      {
+        $set: {
+          externalId: payout.id,
+          status: payout.status || "pending",
+        },
+      }
+    );
+
+    await logAdminAction(
+      admin,
+      "withdrawal_approved",
+      "transaction",
+      tx._id.toString(),
+      `Approved SLE ${tx.amount} (net SLE ${netAmount}) to +232${tx.mobile} (${payout.id})`
+    );
+
+    return {
+      success: true,
+      message: `Approved & sent to Monime (${payout.id})`,
+    };
+  } catch (error: any) {
+    // Refund user if Monime rejects synchronously
+    await User.updateOne({ _id: tx.userId }, { $inc: { balance: tx.amount } });
+    await Transaction.updateOne(
+      { _id: tx._id },
+      {
+        $set: {
+          status: "failed",
+          refunded: true,
+          failureReason: error?.message || "Monime payout failed on approval",
+        },
+      }
+    );
+    return {
+      success: false,
+      message: `Monime error (user refunded): ${error?.message || "Failed"}`,
+    };
+  }
+}
+
+export async function adminRejectWithdrawal(txId: string, reason: string = "") {
+  const admin = await requireAdmin();
+  await mongooseConnect();
+
+  if (!mongoose.Types.ObjectId.isValid(txId)) {
+    return { success: false, message: "Invalid transaction ID" };
+  }
+
+  const tx: any = await Transaction.findOneAndUpdate(
+    {
+      _id: txId,
+      type: "withdraw",
+      status: "awaiting_approval",
+      refunded: { $ne: true },
+    },
+    {
+      $set: {
+        status: "rejected",
+        refunded: true,
+        failureReason: reason.trim() || "Rejected by administrator",
+      },
+    },
+    { returnDocument: "after" }
+  );
+
+  if (!tx) {
+    return {
+      success: false,
+      message: "Withdrawal is not awaiting approval or was already processed",
+    };
+  }
+
+  await User.updateOne({ _id: tx.userId }, { $inc: { balance: tx.amount } });
+
+  await logAdminAction(
+    admin,
+    "withdrawal_rejected",
+    "transaction",
+    tx._id.toString(),
+    `Rejected & refunded SLE ${tx.amount} — ${reason || "No reason"}`
+  );
+
+  return {
+    success: true,
+    message: `Withdrawal rejected and SLE ${tx.amount} refunded to user`,
+  };
+}
+
+export async function getAdminAuditLogs(params: {
+  page?: number;
+  pageSize?: number;
+  search?: string;
+}) {
+  await requireAdmin();
+  await mongooseConnect();
+
+  const { page, pageSize } = safePagination(params.page, params.pageSize);
+  const filter: Record<string, any> = {};
+
+  if (params.search?.trim()) {
+    const regex = new RegExp(escapeRegex(params.search.trim()), "i");
+    filter.$or = [
+      { adminEmail: regex },
+      { action: regex },
+      { details: regex },
+      { targetId: regex },
+    ];
+  }
+
+  const [total, items] = await Promise.all([
+    AdminAuditLog.countDocuments(filter),
+    AdminAuditLog.find(filter)
+      .sort({ createdAt: -1 })
       .skip((page - 1) * pageSize)
       .limit(pageSize)
       .lean(),

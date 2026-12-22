@@ -59,10 +59,13 @@ import { useToast } from "@/components/ui/use-toast";
 import {
   FraudAlertItem,
   adminAdjustReserve,
+  adminApproveWithdrawal,
   adminPromoteByEmail,
+  adminRejectWithdrawal,
   adminToggleUserAdmin,
   adminToggleUserBan,
   adminUpdatePlatformSettings,
+  getAdminAuditLogs,
   getAdminBets,
   getAdminFraudAnalysis,
   getAdminGames,
@@ -176,11 +179,25 @@ export default function AdminShell({
   const [promoteEmail, setPromoteEmail] = useState("");
   const [promoteSaving, setPromoteSaving] = useState(false);
 
-  // Fee settings state
+  // Fee & policy settings state
   const [betFeeInput, setBetFeeInput] = useState("10");
   const [payinFeeInput, setPayinFeeInput] = useState("1.5");
   const [payoutFeeInput, setPayoutFeeInput] = useState("2");
+  const [maxBetInput, setMaxBetInput] = useState("500");
+  const [dailyWithdrawInput, setDailyWithdrawInput] = useState("5000");
+  const [cooldownInput, setCooldownInput] = useState("5");
+  const [approvalThresholdInput, setApprovalThresholdInput] = useState("1000");
   const [feeSaving, setFeeSaving] = useState(false);
+
+  // Audit logs state
+  const [auditData, setAuditData] = useState({
+    items: [] as any[],
+    total: 0,
+    page: 1,
+    totalPages: 1,
+  });
+  const [auditLoading, setAuditLoading] = useState(true);
+  const [auditQuery, setAuditQuery] = useState({ page: 1, search: "" });
 
   // Fraud state
   const [fraud, setFraud] = useState<{
@@ -240,10 +257,12 @@ export default function AdminShell({
     type: "all" as "all" | "recharge" | "withdraw",
     status: "all" as
       | "all"
+      | "awaiting_approval"
       | "pending"
       | "processing"
       | "completed"
       | "failed"
+      | "rejected"
       | "expired"
       | "cancelled",
     sortBy: "createdAt" as "createdAt" | "amount",
@@ -296,6 +315,18 @@ export default function AdminShell({
       }
       if (typeof data?.payoutFeePercent === "number") {
         setPayoutFeeInput(String(data.payoutFeePercent));
+      }
+      if (typeof data?.maxBetAmount === "number") {
+        setMaxBetInput(String(data.maxBetAmount));
+      }
+      if (typeof data?.dailyWithdrawLimit === "number") {
+        setDailyWithdrawInput(String(data.dailyWithdrawLimit));
+      }
+      if (typeof data?.withdrawCooldownMinutes === "number") {
+        setCooldownInput(String(data.withdrawCooldownMinutes));
+      }
+      if (typeof data?.withdrawApprovalThreshold === "number") {
+        setApprovalThresholdInput(String(data.withdrawApprovalThreshold));
       }
     } finally {
       setOverviewLoading(false);
@@ -394,9 +425,29 @@ export default function AdminShell({
     }
   }, [betsQuery]);
 
+  const loadAudit = useCallback(async () => {
+    setAuditLoading(true);
+    try {
+      setAuditData(
+        await getAdminAuditLogs({
+          page: auditQuery.page,
+          pageSize: 10,
+          search: auditQuery.search,
+        })
+      );
+    } finally {
+      setAuditLoading(false);
+    }
+  }, [auditQuery]);
+
   useEffect(() => {
     loadOverview();
   }, [loadOverview]);
+
+  useEffect(() => {
+    const t = setTimeout(loadAudit, 200);
+    return () => clearTimeout(t);
+  }, [loadAudit]);
 
   useEffect(() => {
     const t = setTimeout(loadFraud, 200);
@@ -430,6 +481,7 @@ export default function AdminShell({
     loadTx();
     loadGames();
     loadBets();
+    loadAudit();
   };
 
   const handleSaveReserve = async () => {
@@ -479,15 +531,46 @@ export default function AdminShell({
         betFeePercent: Number(betFeeInput),
         payinFeePercent: Number(payinFeeInput),
         payoutFeePercent: Number(payoutFeeInput),
+        maxBetAmount: Number(maxBetInput),
+        dailyWithdrawLimit: Number(dailyWithdrawInput),
+        withdrawCooldownMinutes: Number(cooldownInput),
+        withdrawApprovalThreshold: Number(approvalThresholdInput),
       });
       if (res.success) {
-        toast({ title: "Fees Updated", description: res.message });
+        toast({ title: "Settings Saved", description: res.message });
         loadOverview();
+        loadAudit();
       } else {
         toast({ variant: "destructive", title: "Error", description: res.message });
       }
     } finally {
       setFeeSaving(false);
+    }
+  };
+
+  const handleApproveWithdrawal = async (txId: string) => {
+    const res = await adminApproveWithdrawal(txId);
+    if (res.success) {
+      toast({ title: "Withdrawal Approved", description: res.message });
+      loadTx();
+      loadOverview();
+      loadAudit();
+    } else {
+      toast({ variant: "destructive", title: "Approval Failed", description: res.message });
+      loadTx();
+    }
+  };
+
+  const handleRejectWithdrawal = async (txId: string) => {
+    const reason = window.prompt("Rejection reason (optional):", "Policy review") ?? "";
+    const res = await adminRejectWithdrawal(txId, reason);
+    if (res.success) {
+      toast({ title: "Withdrawal Rejected", description: res.message });
+      loadTx();
+      loadOverview();
+      loadAudit();
+    } else {
+      toast({ variant: "destructive", title: "Error", description: res.message });
     }
   };
 
@@ -1198,10 +1281,12 @@ export default function AdminShell({
                   </SelectTrigger>
                   <SelectContent>
                     <SelectItem value="all">All Statuses</SelectItem>
+                    <SelectItem value="awaiting_approval">Awaiting Approval</SelectItem>
                     <SelectItem value="completed">Completed</SelectItem>
                     <SelectItem value="pending">Pending</SelectItem>
                     <SelectItem value="processing">Processing</SelectItem>
                     <SelectItem value="failed">Failed</SelectItem>
+                    <SelectItem value="rejected">Rejected</SelectItem>
                     <SelectItem value="expired">Expired</SelectItem>
                     <SelectItem value="cancelled">Cancelled</SelectItem>
                   </SelectContent>
@@ -1307,6 +1392,26 @@ export default function AdminShell({
                           <TableCell className="text-right text-xs text-slate-500">
                             <p>{formatDate(tx.createdAt)}</p>
                             <p>{formatTime(tx.createdAt)}</p>
+                            {tx.type === "withdraw" &&
+                              tx.status === "awaiting_approval" && (
+                                <div className="flex items-center justify-end gap-1.5 mt-2">
+                                  <Button
+                                    size="sm"
+                                    className="h-7 px-2.5 rounded-lg bg-primary hover:bg-primary/90 text-white text-xs"
+                                    onClick={() => handleApproveWithdrawal(tx._id)}
+                                  >
+                                    Approve
+                                  </Button>
+                                  <Button
+                                    size="sm"
+                                    variant="destructive"
+                                    className="h-7 px-2.5 rounded-lg text-xs"
+                                    onClick={() => handleRejectWithdrawal(tx._id)}
+                                  >
+                                    Reject
+                                  </Button>
+                                </div>
+                              )}
                           </TableCell>
                         </TableRow>
                       ))
@@ -1692,10 +1797,10 @@ export default function AdminShell({
                   </div>
                   <div>
                     <h3 className="font-bold text-slate-900">
-                      Fee Configuration (Bet, Payin &amp; Payout)
+                      Fee &amp; Policy Configuration
                     </h3>
                     <p className="text-xs text-slate-500">
-                      Changes take effect immediately on all new bets, USSD recharges, and withdrawal payouts.
+                      Configure fees, max bet exposure, withdrawal cooldown, daily cap, and admin approval threshold.
                     </p>
                   </div>
                 </div>
@@ -1748,14 +1853,149 @@ export default function AdminShell({
                       required
                     />
                   </div>
+                  <div className="space-y-1.5">
+                    <label className="text-xs font-semibold text-slate-600">
+                      Max Bet Per Round (SLE)
+                    </label>
+                    <Input
+                      type="number"
+                      min="1"
+                      max="100000"
+                      value={maxBetInput}
+                      onChange={(e) => setMaxBetInput(e.target.value)}
+                      className="rounded-xl bg-white/80 border-white"
+                      required
+                    />
+                  </div>
+                  <div className="space-y-1.5">
+                    <label className="text-xs font-semibold text-slate-600">
+                      Daily Withdraw Cap (SLE)
+                    </label>
+                    <Input
+                      type="number"
+                      min="10"
+                      max="1000000"
+                      value={dailyWithdrawInput}
+                      onChange={(e) => setDailyWithdrawInput(e.target.value)}
+                      className="rounded-xl bg-white/80 border-white"
+                      required
+                    />
+                  </div>
+                  <div className="space-y-1.5">
+                    <label className="text-xs font-semibold text-slate-600">
+                      Withdraw Cooldown (min)
+                    </label>
+                    <Input
+                      type="number"
+                      min="0"
+                      max="1440"
+                      value={cooldownInput}
+                      onChange={(e) => setCooldownInput(e.target.value)}
+                      className="rounded-xl bg-white/80 border-white"
+                      required
+                    />
+                  </div>
+                  <div className="space-y-1.5">
+                    <label className="text-xs font-semibold text-slate-600">
+                      Approval Threshold (SLE)
+                    </label>
+                    <Input
+                      type="number"
+                      min="0"
+                      max="1000000"
+                      value={approvalThresholdInput}
+                      onChange={(e) => setApprovalThresholdInput(e.target.value)}
+                      className="rounded-xl bg-white/80 border-white"
+                      required
+                    />
+                  </div>
                   <Button
                     type="submit"
                     disabled={feeSaving}
                     className="rounded-xl bg-primary hover:bg-primary/90 text-white"
                   >
-                    {feeSaving ? "Saving..." : "Save Fee Settings"}
+                    {feeSaving ? "Saving..." : "Save Policy Settings"}
                   </Button>
                 </form>
+              </div>
+
+              {/* Admin Audit Logs */}
+              <div className={`${glassCard} p-6 space-y-4 lg:col-span-2`}>
+                <div className="flex flex-col sm:flex-row sm:items-center sm:justify-between gap-2">
+                  <div>
+                    <h3 className="font-bold text-slate-900">
+                      Admin Audit Logs
+                    </h3>
+                    <p className="text-xs text-slate-500">
+                      Immutable record of all reserve, fee, role, ban, and withdrawal actions.
+                    </p>
+                  </div>
+                  <div className="relative w-full sm:w-64">
+                    <Search className="h-4 w-4 text-slate-400 absolute left-3 top-3" />
+                    <Input
+                      placeholder="Search audit logs..."
+                      value={auditQuery.search}
+                      onChange={(e) =>
+                        setAuditQuery((q) => ({ ...q, page: 1, search: e.target.value }))
+                      }
+                      className="pl-9 rounded-xl bg-white/80 border-white"
+                    />
+                  </div>
+                </div>
+                <div className="rounded-2xl bg-white/80 overflow-x-auto">
+                  <Table>
+                    <TableHeader>
+                      <TableRow>
+                        <TableHead>Admin</TableHead>
+                        <TableHead>Action</TableHead>
+                        <TableHead>Details</TableHead>
+                        <TableHead className="text-right">Date</TableHead>
+                      </TableRow>
+                    </TableHeader>
+                    <TableBody>
+                      {auditLoading ? (
+                        <TableRow>
+                          <TableCell colSpan={4} className="text-center py-6 text-slate-500">
+                            Loading audit logs...
+                          </TableCell>
+                        </TableRow>
+                      ) : auditData.items.length === 0 ? (
+                        <TableRow>
+                          <TableCell colSpan={4} className="text-center py-6 text-slate-500">
+                            No audit entries yet.
+                          </TableCell>
+                        </TableRow>
+                      ) : (
+                        auditData.items.map((log) => (
+                          <TableRow key={log._id}>
+                            <TableCell className="text-xs font-medium">
+                              {log.adminEmail}
+                            </TableCell>
+                            <TableCell>
+                              <Badge variant="outline" className="font-mono text-[11px]">
+                                {log.action}
+                              </Badge>
+                            </TableCell>
+                            <TableCell className="text-xs text-slate-600 max-w-md">
+                              {log.details}
+                            </TableCell>
+                            <TableCell className="text-right text-xs text-slate-500">
+                              <p>{formatDate(log.createdAt)}</p>
+                              <p>{formatTime(log.createdAt)}</p>
+                            </TableCell>
+                          </TableRow>
+                        ))
+                      )}
+                    </TableBody>
+                  </Table>
+                </div>
+                <PaginationBar
+                  page={auditData.page}
+                  totalPages={auditData.totalPages}
+                  total={auditData.total}
+                  loading={auditLoading}
+                  onChange={(p) => setAuditQuery((q) => ({ ...q, page: p }))}
+                />
               </div>
 
               {/* Platform Configuration Summary */}
