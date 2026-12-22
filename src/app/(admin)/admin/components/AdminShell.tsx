@@ -63,7 +63,6 @@ import {
   adminToggleUserAdmin,
   adminToggleUserBan,
   adminUpdatePlatformSettings,
-  adminUpdateUserBalance,
   getAdminBets,
   getAdminFraudAnalysis,
   getAdminGames,
@@ -181,12 +180,6 @@ export default function AdminShell({ adminEmail }: { adminEmail: string }) {
   const [payinFeeInput, setPayinFeeInput] = useState("1.5");
   const [payoutFeeInput, setPayoutFeeInput] = useState("2");
   const [feeSaving, setFeeSaving] = useState(false);
-
-  // User balance modal state
-  const [balanceUser, setBalanceUser] = useState<any>(null);
-  const [balanceMode, setBalanceMode] = useState<"add" | "deduct" | "set">("add");
-  const [balanceAmount, setBalanceAmount] = useState("");
-  const [balanceSaving, setBalanceSaving] = useState(false);
 
   // Fraud state
   const [fraud, setFraud] = useState<{
@@ -494,29 +487,6 @@ export default function AdminShell({ adminEmail }: { adminEmail: string }) {
       }
     } finally {
       setFeeSaving(false);
-    }
-  };
-
-  const handleSaveUserBalance = async () => {
-    if (!balanceUser) return;
-    setBalanceSaving(true);
-    try {
-      const res = await adminUpdateUserBalance(
-        balanceUser._id,
-        balanceMode,
-        Number(balanceAmount)
-      );
-      if (res.success) {
-        toast({ title: "Balance Updated", description: res.message });
-        setBalanceUser(null);
-        setBalanceAmount("");
-        loadUsers();
-        loadFraud();
-      } else {
-        toast({ variant: "destructive", title: "Error", description: res.message });
-      }
-    } finally {
-      setBalanceSaving(false);
     }
   };
 
@@ -1232,18 +1202,6 @@ export default function AdminShell({ adminEmail }: { adminEmail: string }) {
                           </TableCell>
                           <TableCell className="text-right">
                             <div className="flex items-center justify-end gap-1.5 flex-wrap">
-                              <Button
-                                size="sm"
-                                variant="outline"
-                                className="rounded-xl text-xs"
-                                onClick={() => {
-                                  setBalanceUser(u);
-                                  setBalanceMode("add");
-                                  setBalanceAmount("");
-                                }}
-                              >
-                                Balance
-                              </Button>
                               <Select
                                 value={u.isAdmin ? "admin" : "user"}
                                 onValueChange={(role) =>
@@ -1969,62 +1927,6 @@ export default function AdminShell({ adminEmail }: { adminEmail: string }) {
               {reserveSaving ? "Updating..." : "Save Reserve"}
             </Button>
           </div>
-        </DialogContent>
-      </Dialog>
-
-      {/* User Balance Adjustment Dialog */}
-      <Dialog
-        open={Boolean(balanceUser)}
-        onOpenChange={(open) => !open && setBalanceUser(null)}
-      >
-        <DialogContent className="w-[calc(100%-2rem)] sm:max-w-md rounded-3xl bg-white/85 backdrop-blur-2xl border border-white/70">
-          <DialogHeader>
-            <DialogTitle>Adjust User Balance</DialogTitle>
-          </DialogHeader>
-          {balanceUser && (
-            <div className="space-y-4 pt-2">
-              <div className="text-sm text-slate-600">
-                <p className="font-semibold text-slate-900">
-                  {balanceUser.email}
-                </p>
-                <p>
-                  Current Balance:{" "}
-                  <strong className="text-violet-700">
-                    {formatAmount(balanceUser.balance || 0)}
-                  </strong>
-                </p>
-              </div>
-              <Select
-                value={balanceMode}
-                onValueChange={(v: any) => setBalanceMode(v)}
-              >
-                <SelectTrigger className="rounded-xl">
-                  <SelectValue />
-                </SelectTrigger>
-                <SelectContent>
-                  <SelectItem value="add">Credit (+ SLE)</SelectItem>
-                  <SelectItem value="deduct">Debit (- SLE)</SelectItem>
-                  <SelectItem value="set">Set Exact Balance (= SLE)</SelectItem>
-                </SelectContent>
-              </Select>
-              <Input
-                type="number"
-                min="0"
-                step="0.01"
-                placeholder="Amount in SLE"
-                value={balanceAmount}
-                onChange={(e) => setBalanceAmount(e.target.value)}
-                className="rounded-xl"
-              />
-              <Button
-                className="w-full rounded-xl bg-gradient-to-r from-violet-600 to-fuchsia-600 text-white"
-                disabled={balanceSaving || !balanceAmount}
-                onClick={handleSaveUserBalance}
-              >
-                {balanceSaving ? "Saving..." : "Update Balance"}
-              </Button>
-            </div>
-          )}
         </DialogContent>
       </Dialog>
     </div>

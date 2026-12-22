@@ -272,44 +272,6 @@ export async function getAdminUsers(params: {
   );
 }
 
-export async function adminUpdateUserBalance(
-  userId: string,
-  mode: "add" | "deduct" | "set",
-  rawAmount: number
-) {
-  await requireAdmin();
-  await mongooseConnect();
-
-  if (!mongoose.Types.ObjectId.isValid(userId)) {
-    return { success: false, message: "Invalid user ID" };
-  }
-
-  const amount = Math.round(Number(rawAmount) * 100) / 100;
-  if (!Number.isFinite(amount) || amount < 0) {
-    return { success: false, message: "Invalid amount" };
-  }
-
-  const user = await User.findById(userId);
-  if (!user) {
-    return { success: false, message: "User not found" };
-  }
-
-  if (mode === "set") {
-    user.balance = amount;
-  } else if (mode === "add") {
-    user.balance = Math.round((user.balance + amount) * 100) / 100;
-  } else if (mode === "deduct") {
-    user.balance = Math.max(0, Math.round((user.balance - amount) * 100) / 100);
-  }
-
-  await user.save();
-  return {
-    success: true,
-    balance: user.balance,
-    message: `Balance updated to SLE ${user.balance}`,
-  };
-}
-
 export async function adminToggleUserBan(
   userId: string,
   isBanned: boolean,
