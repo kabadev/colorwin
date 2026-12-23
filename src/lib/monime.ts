@@ -10,7 +10,7 @@ export type MomoProvider = (typeof ALLOWED_MOMO_PROVIDERS)[number];
 
 export const MIN_RECHARGE_AMOUNT = 10;
 export const MAX_RECHARGE_AMOUNT = 100000;
-export const MIN_WITHDRAW_AMOUNT = 10;
+export const MIN_WITHDRAW_AMOUNT = 100;
 export const MAX_WITHDRAW_AMOUNT = 100000;
 
 export interface MonimeAmount {

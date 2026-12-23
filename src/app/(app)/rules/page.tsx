@@ -110,7 +110,7 @@ export default function RulesPage() {
                   is confirmed.
                 </li>
                 <li>
-                  <strong>Minimum Withdrawal:</strong> SLE 10 directly to a
+                  <strong>Minimum Withdrawal:</strong> SLE 100 directly to a
                   verified Orange Money or AfriMoney account.
                 </li>
                 <li>

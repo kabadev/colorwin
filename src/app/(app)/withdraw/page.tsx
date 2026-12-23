@@ -33,7 +33,7 @@ const Withdraw = () => {
   const router = useRouter();
   const { toast } = useToast();
   const { currentUserDetail, fetchUserDetails } = useUserContext();
-  const [amount, setAmount] = useState<number | string>(10);
+  const [amount, setAmount] = useState<number | string>(100);
   const [mobile, setMobile] = useState<string>("");
   const [provider, setProvider] = useState<string>("m17");
   const [error, setError] = useState("");
@@ -103,8 +103,8 @@ const Withdraw = () => {
   }, [mobile, provider]);
 
   useEffect(() => {
-    if (typeof amount === "number" && amount < 10) {
-      setError("10 is the minimum amount to withdraw");
+    if (typeof amount === "number" && amount < 100) {
+      setError("100 is the minimum amount to withdraw");
     } else if (currentUserDetail && typeof amount === "number" && amount > currentUserDetail.balance) {
       setError(`Insufficient balance. Your balance is ${currentUserDetail.balance} SLE.`);
     } else if (mobile.length > 0 && !/^\d{8}$/.test(mobile.replace(/-/g, ""))) {
@@ -145,8 +145,8 @@ const Withdraw = () => {
     let hasError = false;
 
     // Validate amount
-    if (typeof amount !== "number" || amount < 10) {
-      setError("10 is the minimum amount to withdraw");
+    if (typeof amount !== "number" || amount < 100) {
+      setError("100 is the minimum amount to withdraw");
       hasError = true;
     } else if (currentUserDetail && amount > currentUserDetail.balance) {
       setError(`Insufficient balance. Your balance is ${currentUserDetail.balance} SLE.`);

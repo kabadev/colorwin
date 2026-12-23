@@ -2025,9 +2025,9 @@ export default function AdminShell({
                     </p>
                   </div>
                   <div className="rounded-2xl bg-white/75 p-4">
-                    <p className="text-xs text-slate-500">Limits &amp; RNG</p>
+                    <p className="text-xs text-slate-500">Min Limits &amp; RNG</p>
                     <p className="font-bold text-slate-900 mt-1">
-                      SLE 10–100k • CSPRNG
+                      In SLE 10 • Out SLE 100 • CSPRNG
                     </p>
                   </div>
                 </div>
