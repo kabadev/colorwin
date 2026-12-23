@@ -45,12 +45,12 @@ export default function RulesPage() {
                 2. Platform Fee
               </h3>
               <p>
-                A <strong>10% service fee</strong> is deducted from each
-                contract stake. Your net contract amount (<strong>90%</strong>{" "}
-                of your stake) is used to calculate winnings. For example, on a{" "}
+                A <strong>5% service fee</strong> is deducted from each contract
+                stake. Your net contract amount (<strong>95%</strong> of your
+                stake) is used to calculate winnings. For example, on a{" "}
                 <strong>SLE 100</strong> stake, the fee is{" "}
-                <strong>SLE 10</strong> and your active contract amount is{" "}
-                <strong>SLE 90</strong>.
+                <strong>SLE 5</strong> and your active contract amount is{" "}
+                <strong>SLE 95</strong>.
               </p>
             </section>
 
@@ -122,7 +122,10 @@ export default function RulesPage() {
 
             <div className="pt-2 border-t flex items-center justify-between text-xs text-gray-500">
               <span>Please play responsibly.</span>
-              <Link href="/terms" className="text-primary font-semibold underline">
+              <Link
+                href="/terms"
+                className="text-primary font-semibold underline"
+              >
                 Read Terms & Conditions
               </Link>
             </div>

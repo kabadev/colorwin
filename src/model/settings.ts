@@ -19,7 +19,7 @@ const platformSettingsSchema = new mongoose.Schema(
       unique: true,
       default: "platform",
     },
-    betFeePercent: { type: Number, default: 10, min: 0, max: 50 },
+    betFeePercent: { type: Number, default: 5, min: 0, max: 50 },
     payinFeePercent: { type: Number, default: 1.5, min: 0, max: 50 },
     payoutFeePercent: { type: Number, default: 2, min: 0, max: 50 },
     maxBetAmount: { type: Number, default: 500, min: 1, max: 100000 },
@@ -45,7 +45,7 @@ export async function getPlatformSettings(): Promise<PlatformSettingsValues> {
     }
   }
   return {
-    betFeePercent: typeof doc?.betFeePercent === "number" ? doc.betFeePercent : 10,
+    betFeePercent: typeof doc?.betFeePercent === "number" ? doc.betFeePercent : 5,
     payinFeePercent: typeof doc?.payinFeePercent === "number" ? doc.payinFeePercent : 1.5,
     payoutFeePercent: typeof doc?.payoutFeePercent === "number" ? doc.payoutFeePercent : 2,
     maxBetAmount: typeof doc?.maxBetAmount === "number" ? doc.maxBetAmount : 500,

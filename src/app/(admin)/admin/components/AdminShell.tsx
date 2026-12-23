@@ -180,7 +180,7 @@ export default function AdminShell({
   const [promoteSaving, setPromoteSaving] = useState(false);
 
   // Fee & policy settings state
-  const [betFeeInput, setBetFeeInput] = useState("10");
+  const [betFeeInput, setBetFeeInput] = useState("5");
   const [payinFeeInput, setPayinFeeInput] = useState("1.5");
   const [payoutFeeInput, setPayoutFeeInput] = useState("2");
   const [maxBetInput, setMaxBetInput] = useState("500");
@@ -2019,7 +2019,7 @@ export default function AdminShell({
                   <div className="rounded-2xl bg-white/75 p-4">
                     <p className="text-xs text-slate-500">Active Fee Rates</p>
                     <p className="font-bold text-slate-900 mt-1">
-                      Bet {overview?.betFeePercent ?? 10}% • Payin{" "}
+                      Bet {overview?.betFeePercent ?? 5}% • Payin{" "}
                       {overview?.payinFeePercent ?? 1.5}% • Payout{" "}
                       {overview?.payoutFeePercent ?? 2}%
                     </p>
